@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { CatalogModel, MachineProfile, ModelTask } from '@toolbox/widgets'
+import type { CatalogModel, MachineProfile, ModelFormat, ModelTask } from '@toolbox/widgets'
 import type {
+  CatalogLoadRequest,
   CatalogLoadResult,
+  CatalogScope,
   FarmDownload,
   LlamafarmInstallResult
 } from '../../dist/modelfarm/contracts.js'
 import { createModelFarmService } from '../../dist/modelfarm/service.js'
 import type { ModelFarmPorts } from '../../dist/modelfarm/ports.js'
-import { mergeModelFarmPreferences, sanitizeModelFarmPreferences } from '../../dist/modelfarm/policy.js'
+import { LLAMAFARM_CATALOG_POLICY, mergeModelFarmPreferences, sanitizeModelFarmPreferences } from '../../dist/modelfarm/policy.js'
 import type { GgufFile, RuntimeDescriptor } from '../../src/runtimes.js'
 
 const GiB = 2 ** 30
@@ -71,6 +73,7 @@ interface FakeOptions {
   scoreRuntime?: ModelFarmPorts['scoreRuntime']
   tasks?: readonly ModelTask[]
   ollamaInstalled?: boolean
+  historyError?: Error
 }
 
 function fakePorts(options: FakeOptions = {}) {
@@ -91,12 +94,15 @@ function fakePorts(options: FakeOptions = {}) {
     detect: 0,
     fetchCatalog: 0,
     searchCatalog: [] as string[],
+    searchFormats: [] as Array<readonly ModelFormat[] | undefined>,
     fetchModelById: [] as string[],
+    fetchModelFormats: [] as Array<readonly ModelFormat[] | undefined>,
     listGgufQuants: 0,
-    cacheLoad: [] as Array<{ refresh?: boolean; formats: readonly string[] }>,
-    cacheMigrate: 0,
+    cacheLoad: [] as CatalogLoadRequest[],
+    cacheMigrate: [] as CatalogScope[],
     cacheMigrated: true,
     inventory: [] as string[],
+    inventoryRuntimes: [] as string[],
     resolveGguf: 0,
     downloadGguf: 0,
     probeOllama: 0,
@@ -124,7 +130,8 @@ function fakePorts(options: FakeOptions = {}) {
   const notes = { ...(options.notes ?? {}) }
   const legacyJson = new Map<string, unknown>()
   let onDownload: ((file: GgufFile, directory: string, signal?: AbortSignal) => Promise<{ path: string; bytes: number }>) | null = null
-  let onPull: ((reference: string) => Promise<{ ok: boolean; code: number | null; output: string; error: string | null }>) | null = null
+  let onPull: ((reference: string) => Promise<{ ok: boolean; code: number | null; output: string; error: string | null; reference?: string }>) | null = null
+  let onRun: ((args: string[]) => Promise<{ ok: boolean; code: number | null; output: string; error: string | null }>) | null = null
   let onStartServer: (() => Promise<{ ok: boolean; baseUrl: string | null; message: string; steps: string[]; log: string }>) | null = null
 
   const ports: ModelFarmPorts = {
@@ -141,11 +148,12 @@ function fakePorts(options: FakeOptions = {}) {
       },
       async searchCatalog(query, request) {
         calls.searchCatalog.push(query)
-        assert.deepEqual(request?.formats, ['gguf'])
+        calls.searchFormats.push(request?.formats)
         return structuredClone(models)
       },
       async fetchModelById(repo, request) {
         calls.fetchModelById.push(repo)
+        calls.fetchModelFormats.push(request?.formats)
         assert.ok(request?.formats?.length)
         return structuredClone(models.find((entry) => entry.id.toLowerCase() === repo.toLowerCase()) ?? null)
       },
@@ -157,7 +165,7 @@ function fakePorts(options: FakeOptions = {}) {
     cache: {
       path: '/data/catalog-v2.json',
       async load(request): Promise<CatalogLoadResult> {
-        calls.cacheLoad.push({ refresh: request.refresh, formats: request.formats })
+        calls.cacheLoad.push(structuredClone(request))
         return {
           models: structuredClone(models),
           fetchedAt: 10,
@@ -166,13 +174,16 @@ function fakePorts(options: FakeOptions = {}) {
           error: null
         }
       },
-      async migrate() {
-        calls.cacheMigrate++
+      async migrate(_legacyFiles, scope) {
+        calls.cacheMigrate.push(structuredClone(scope))
         return calls.cacheMigrated
       }
     },
     inventory: {
-      async names() { return [...calls.inventory] }
+      async names(runtime) {
+        calls.inventoryRuntimes.push(runtime)
+        return [...calls.inventory]
+      }
     },
     runtime: {
       defaultRuntimeId: 'ollama',
@@ -199,7 +210,10 @@ function fakePorts(options: FakeOptions = {}) {
         calls.pull.push(reference)
         return onPull ? onPull(reference) : { ok: true, code: 0, output: 'success', error: null }
       },
-      async run(args) { calls.run.push(args); return { ok: true, code: 0, output: 'removed', error: null } },
+      async run(args) {
+        calls.run.push(args)
+        return onRun ? onRun(args) : { ok: true, code: 0, output: 'removed', error: null }
+      },
       async startServer() {
         calls.startServer++
         return onStartServer
@@ -237,6 +251,7 @@ function fakePorts(options: FakeOptions = {}) {
       },
       installHistory: () => structuredClone(calls.recordedInstalls),
       async recordInstall(result) {
+        if (options.historyError) throw options.historyError
         calls.recordedInstalls.push(structuredClone(result))
         return structuredClone(result)
       },
@@ -287,6 +302,7 @@ function fakePorts(options: FakeOptions = {}) {
     legacyJson,
     setOnDownload(value: typeof onDownload) { onDownload = value },
     setOnPull(value: typeof onPull) { onPull = value },
+    setOnRun(value: typeof onRun) { onRun = value },
     setOnStartServer(value: typeof onStartServer) { onStartServer = value },
     setCacheMigrated(value: boolean) { calls.cacheMigrated = value },
     setCachePath(value: string) { Object.defineProperty(ports.cache, 'path', { value, configurable: true }) }
@@ -318,14 +334,90 @@ describe('Model Farm service', () => {
     const reachable = await service.llamafarmScore({ scenario: 'now' })
     assert.deepEqual(fake.calls.cacheLoad[0]?.formats, ['gguf'])
     assert.equal(fake.calls.cacheLoad[0]?.refresh, false)
-    assert.deepEqual(reachable.groups[0]?.models.map((entry) => entry.id), ['Owner/Alpha'])
+    assert.deepEqual(reachable.groups[0]?.models.map((entry) => entry.id), ['Owner/Alpha', 'Owner/Huge'])
     assert.equal(reachable.groups[0]?.models[0]?.installed, 'alpha:latest')
     assert.equal(reachable.groups[0]?.models[0]?.installedRuntime, 'lmstudio')
+
+    const filtered = await service.llamafarmScore({ scenario: 'now', onlyReachable: true })
+    assert.deepEqual(filtered.groups[0]?.models.map((entry) => entry.id), ['Owner/Alpha'])
+    const hiddenReds = await service.llamafarmScore({ scenario: 'now', showReds: false })
+    assert.deepEqual(hiddenReds.groups[0]?.models.map((entry) => entry.id), ['Owner/Alpha'])
 
     const all = await service.llamafarmScore({ scenario: 'now', formats: ['safetensors'], onlyReachable: false, top: 1 })
     assert.equal(all.total, 2)
     assert.equal(all.groups[0]?.models.length, 1)
     assert.deepEqual(all.groups[0]?.models.map((entry) => entry.id), ['Owner/Alpha'])
+  })
+
+  it('keeps all MCP models visible unless reachability filtering is explicit', async () => {
+    const fake = fakePorts({ models: [model('Owner/Red', { runtimeRamBytes: 40 * GiB, fileBytes: 32 * GiB })], ollamaInstalled: false })
+    const service = createModelFarmService(fake.ports)
+    const omitted = await service.llamafarmScore({ scenario: 'now' })
+    assert.equal(omitted.total, 1)
+    assert.equal(omitted.groups[0]?.models[0]?.verdict, 'red')
+    assert.deepEqual(omitted.groups[0]?.models[0]?.hints, [])
+    assert.equal((await service.llamafarmScore({ scenario: 'now', onlyReachable: true })).total, 0)
+    assert.equal((await service.llamafarmScore({ scenario: 'now', showReds: false })).total, 0)
+  })
+
+  it('grades safetensors while retaining the unknown-weight message and GGUF install guard', async () => {
+    const fake = fakePorts({ models: [model('Owner/Safe', { formats: ['safetensors'] })] })
+    const service = createModelFarmService(fake.ports)
+    const grade = await service.llamafarmGrade({ repo: 'Owner/Safe' })
+    assert.equal(grade.error, null)
+    assert.equal(grade.model?.id, 'Owner/Safe')
+    assert.ok(grade.grade)
+    assert.deepEqual(fake.calls.fetchModelFormats[0], ['gguf', 'safetensors'])
+    const missing = await service.llamafarmGrade({ repo: 'Owner/Missing' })
+    assert.equal(missing.error, 'No GGUF or safetensors weights found for Owner/Missing.')
+    const installed = await service.llamafarmInstall({ repo: 'Owner/Safe', runtime: 'ollama' })
+    assert.equal(installed.reason, 'not-found')
+    assert.equal(fake.calls.probeOllama, 0)
+    assert.equal(fake.calls.resolveGguf, 0)
+    assert.equal(fake.calls.downloadGguf, 0)
+    assert.equal(fake.calls.pull.length, 0)
+  })
+
+  it('clones caller catalog policy and applies it without broadening installation formats', async () => {
+    const policy = { formats: [...LLAMAFARM_CATALOG_POLICY.formats] as ModelFormat[], perTask: 7, visibility: 'all' as const }
+    const fake = fakePorts({ models: [
+      model('Owner/Alpha'),
+      model('Owner/Red', { runtimeRamBytes: 40 * GiB, fileBytes: 32 * GiB }),
+      model('Owner/Safe', { formats: ['safetensors'] })
+    ] })
+    const service = createModelFarmService(fake.ports, { policy })
+    policy.formats.splice(0, policy.formats.length, 'gguf')
+    policy.perTask = 99
+    const catalog = await service.llamafarmCatalog()
+    assert.deepEqual(fake.calls.cacheLoad[0]?.formats, ['gguf', 'safetensors'])
+    assert.equal(fake.calls.cacheLoad[0]?.perTask, 7)
+    assert.equal(fake.calls.cacheLoad[0]?.runtime, 'catalog')
+    assert.equal(catalog.models.length, 3)
+    const scored = await service.llamafarmScore({ scenario: 'now' })
+    assert.equal(scored.total, 3)
+    const searched = await service.llamafarmSearch({ query: 'model' })
+    assert.equal(searched.total, 3)
+    assert.deepEqual(fake.calls.searchFormats[0], ['gguf', 'safetensors'])
+    const installed = await service.llamafarmInstall({ repo: 'Owner/Safe', runtime: 'ollama' })
+    assert.equal(installed.reason, 'not-found')
+    assert.equal(fake.calls.probeOllama, 0)
+    assert.equal(fake.calls.pull.length, 0)
+    fake.legacyJson.set('/legacy/preferences.json', null)
+    fake.legacyJson.set('/legacy/catalog.json', { models: [] })
+    await service.migrate({ legacyPreferencesPath: '/legacy/preferences.json', legacyCatalogPath: '/legacy/catalog.json', location: 'installed' })
+    assert.deepEqual(fake.calls.cacheMigrate[0]?.formats, ['gguf', 'safetensors'])
+    assert.equal(fake.calls.cacheMigrate[0]?.perTask, 7)
+    assert.equal(fake.calls.cacheMigrate[0]?.runtime, 'catalog')
+  })
+
+  it('reuses one stable catalog load when only the scoring runtime changes', async () => {
+    const fake = fakePorts()
+    const service = createModelFarmService(fake.ports)
+    await service.llamafarmScore({ scenario: 'now', runtime: 'lmstudio' })
+    await service.llamafarmScore({ scenario: 'now', runtime: 'koboldcpp' })
+    assert.equal(fake.calls.cacheLoad.length, 1)
+    assert.equal(fake.calls.cacheLoad[0]?.runtime, 'catalog')
+    assert.deepEqual(fake.calls.inventoryRuntimes, ['lmstudio', 'koboldcpp'])
   })
 
   it('refreshes the catalog and searches live with GGUF policy', async () => {
@@ -439,7 +531,7 @@ describe('Model Farm service', () => {
     assert.equal(fake.calls.modelfile, 0)
     assert.equal(fake.calls.preferenceWrites, 0)
     assert.equal(fake.calls.cacheLoad.length, 0)
-    assert.equal(fake.calls.cacheMigrate, 0)
+    assert.equal(fake.calls.cacheMigrate.length, 0)
     assert.equal(fake.lifecycle.invalidations, 0)
   })
 
@@ -475,19 +567,18 @@ describe('Model Farm service', () => {
     assert.equal(fake.calls.pull.length, 0)
   })
 
-  it('falls back to the repository default after an Ollama quant-tag rejection', async () => {
+  it('uses the runtime adapter effective pull reference for result, history and projection', async () => {
     const fake = fakePorts()
-    let attempt = 0
-    fake.setOnPull(async () => ++attempt === 1
-      ? { ok: false, code: 1, output: 'not a valid quantization scheme', error: null }
-      : { ok: true, code: 0, output: 'success', error: null })
+    const effective = 'hf.co/Owner/Alpha:latest'
+    fake.setOnPull(async () => ({ ok: true, code: 0, output: 'success', error: null, reference: effective }))
     const service = createModelFarmService(fake.ports)
     const result = await service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'ollama', quant: 'Q8_0' })
     assert.equal(result.ok, true)
-    assert.equal(fake.calls.pull.length, 2)
+    assert.equal(fake.calls.pull.length, 1)
     assert.match(fake.calls.pull[0] ?? '', /:Q8_0$/)
-    assert.match(fake.calls.pull[1] ?? '', /:latest$/)
-    assert.match(result.reference ?? '', /:latest$/)
+    assert.equal(result.reference, effective)
+    assert.equal(fake.calls.recordedInstalls[0]?.reference, effective)
+    assert.equal(result.astrlink?.model, effective)
   })
 
   it('returns live search and grade provider errors as domain errors', async () => {
@@ -511,13 +602,54 @@ describe('Model Farm service', () => {
     assert.equal(result.reason, 'installed')
     assert.equal(result.modelName, 'alpha')
     assert.equal(result.astrlink?.capability, 'openai.chat')
-    assert.deepEqual(fake.calls.run[0].slice(0, 2), ['create', 'alpha'])
+    assert.deepEqual(fake.calls.run[0], ['create', 'alpha', '--file', '/tmp/Modelfile'])
     assert.equal(fake.calls.modelfileCleanup, 1)
     assert.equal(fake.calls.recordedInstalls.length, 1)
     assert.equal(fake.lifecycle.invalidations, 1)
     const progress = await service.llamafarmProgress()
     assert.equal(progress.downloads[0]?.status, 'done')
     assert.equal(progress.downloads[0]?.percent, 100)
+  })
+
+  it('passes --file on both initial and quant-fallback Ollama create calls', async () => {
+    const fake = fakePorts()
+    let attempt = 0
+    fake.setOnRun(async () => ++attempt === 1
+      ? { ok: false, code: 1, output: 'not a valid quantization scheme', error: null }
+      : { ok: true, code: 0, output: 'success', error: null })
+    const service = createModelFarmService(fake.ports)
+    const result = await service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'ollama', quant: 'Q8_0', offload: 2 })
+    assert.equal(result.ok, true)
+    assert.deepEqual(fake.calls.run, [
+      ['create', 'alpha', '--file', '/tmp/Modelfile'],
+      ['create', 'alpha', '--file', '/tmp/Modelfile']
+    ])
+    assert.equal(fake.calls.modelfile, 2)
+    assert.equal(fake.calls.modelfileCleanup, 2)
+  })
+
+  it('keeps a non-cancellable Ollama pull visible until it settles', async () => {
+    const fake = fakePorts()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let started!: () => void
+    const pulling = new Promise<void>((resolve) => { started = resolve })
+    fake.setOnPull(async () => {
+      started()
+      await gate
+      return { ok: true, code: 0, output: 'success', error: null }
+    })
+    const service = createModelFarmService(fake.ports)
+    const pending = service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'ollama' })
+    await pulling
+    const cancelled = await service.llamafarmCancel({ repo: 'owner/alpha' })
+    assert.equal(cancelled.ok, false)
+    assert.match(cancelled.message, /does not expose a cancellable download/)
+    assert.equal((await service.llamafarmProgress()).downloads[0]?.status, 'downloading')
+    assert.equal(fake.calls.pull.length, 1)
+    release()
+    assert.equal((await pending).ok, true)
+    assert.equal((await service.llamafarmProgress()).downloads[0]?.status, 'done')
   })
 
   it('distinguishes a downloaded file from a failed serving startup', async () => {
@@ -534,6 +666,57 @@ describe('Model Farm service', () => {
     assert.equal(fake.calls.startServer, 1)
     assert.equal(fake.calls.recordedInstalls.length, 1)
     assert.equal((await service.llamafarmProgress()).downloads[0]?.file, result.file?.path)
+  })
+
+  it('preserves completed file evidence when shutdown interrupts deferred serving startup', async () => {
+    const fake = fakePorts()
+    fake.setOnStartServer(async () => {
+      const signal = fake.lifecycle.controller.signal
+      await new Promise<void>((_resolve, reject) => {
+        if (signal.aborted) reject(signal.reason)
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    const service = createModelFarmService(fake.ports)
+    const pending = service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'lmstudio' })
+    while (fake.calls.startServer === 0) await Promise.resolve()
+    const progressBeforeClose = (await service.llamafarmProgress()).downloads[0]
+    await service.close()
+    const result = await pending
+    assert.equal(result.ok, true)
+    assert.equal(result.reason, 'installed')
+    assert.deepEqual(result.file, { path: '/models/lmstudio/Q4_K_M.gguf', bytes: 4 * GiB })
+    assert.equal(result.reference, result.file?.path)
+    assert.match(result.message, /installed.*shutting down/i)
+    assert.equal(progressBeforeClose?.status, 'done')
+    assert.equal(progressBeforeClose?.file, result.file?.path)
+  })
+
+  it('does not turn a successful Ollama transfer into a failure when history persistence rejects', async () => {
+    const fake = fakePorts({ historyError: new Error('history unavailable') })
+    const service = createModelFarmService(fake.ports)
+    const result = await service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'ollama', offload: 2 })
+    assert.equal(result.ok, true)
+    assert.equal(result.reason, 'installed')
+    assert.equal(result.reference, 'alpha')
+    assert.ok(result.steps.some((step) => /history/i.test(step)) || /history/i.test(result.message))
+    assert.equal(fake.calls.recordedInstalls.length, 0)
+    assert.equal(fake.lifecycle.invalidations, 1)
+    assert.equal((await service.llamafarmProgress()).downloads[0]?.status, 'done')
+  })
+
+  it('does not turn a completed file transfer into a failure when history persistence rejects', async () => {
+    const fake = fakePorts({ historyError: new Error('history unavailable') })
+    const service = createModelFarmService(fake.ports)
+    const result = await service.llamafarmInstall({ repo: 'Owner/Alpha', runtime: 'lmstudio' })
+    assert.equal(result.ok, true)
+    assert.equal(result.reason, 'installed')
+    assert.deepEqual(result.file, { path: '/models/lmstudio/Q4_K_M.gguf', bytes: 4 * GiB })
+    assert.equal(result.reference, result.file?.path)
+    assert.ok(result.steps.some((step) => /history/i.test(step)) || /history/i.test(result.message))
+    assert.equal(fake.calls.recordedInstalls.length, 0)
+    assert.equal(fake.lifecycle.invalidations, 1)
+    assert.equal((await service.llamafarmProgress()).downloads[0]?.status, 'done')
   })
 
   it('reports GGUF byte progress and cancellation', async () => {
@@ -631,6 +814,26 @@ describe('Model Farm service', () => {
     const portable = createModelFarmService({ ...fake.ports, cache: { ...fake.ports.cache, path: '/portable/catalog-v2.json' } })
     const portableResult = await portable.migrate({ ...input, location: 'portable' })
     assert.equal(portableResult.cachePath, '/portable/catalog-v2.json')
+  })
+
+  it('trims migrated task filters while preserving explicit empty, false and null values', () => {
+    const current = { scenario: 'now', taskFilter: '  text-to-image  ', minParams: null, maxParams: null, showReds: false }
+    const legacy = { scenario: 'total', taskFilter: 'text-generation', minParams: 7, maxParams: 13, showReds: true }
+    assert.deepEqual(mergeModelFarmPreferences(current, legacy), {
+      scenario: 'now', taskFilter: 'text-to-image', minParams: null, maxParams: null, showReds: false
+    })
+    assert.deepEqual(mergeModelFarmPreferences({ ...current, taskFilter: '   ' }, legacy), {
+      scenario: 'now', taskFilter: '', minParams: null, maxParams: null, showReds: false
+    })
+  })
+
+  it('rejects padded overlength migrated task filters and trims the legacy fallback', () => {
+    const result = mergeModelFarmPreferences(
+      { taskFilter: `  ${'x'.repeat(121)}  ` },
+      { taskFilter: '  text-generation  ' }
+    )
+    assert.equal(result.taskFilter, 'text-generation')
+    assert.ok(result.taskFilter.length <= 120)
   })
 
   it('fills only absent or invalid preference fields from legacy data', async () => {

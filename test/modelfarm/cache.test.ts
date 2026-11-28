@@ -120,11 +120,15 @@ describe('versioned catalog cache scopes', () => {
     const io = memoryIo()
     const cache = createCatalogCache({ path: '/data/catalog-cache.json', io, now: () => now })
     let releaseText!: () => void
+    let markTextStarted!: () => void
     const textGate = new Promise<void>((resolve) => { releaseText = resolve })
+    const textStarted = new Promise<void>((resolve) => { markTextStarted = resolve })
     const text = cache.load({ tasks: ['text-generation'], formats: ['gguf'], runtime: 'ollama', perTask: 24 }, async () => {
+      markTextStarted()
       await textGate
       return [model('text', 'text-generation')]
     })
+    await textStarted
     now = 2000
     const image = cache.load({ tasks: ['text-to-image'], formats: ['gguf'], runtime: 'ollama', perTask: 24 }, async () => {
       now = 3000
@@ -184,6 +188,157 @@ describe('legacy migration and atomic cache publication', () => {
       })
       assert.equal(await readFile(versionedCachePath(path), 'utf8'), canonical)
     } finally { await rm(dir, { recursive: true, force: true }) }
+  })
+
+  it('hydrates a fresh disk cache before invoking a new instance provider', async () => {
+    const path = '/data/catalog-cache.json'
+    const io = memoryIo()
+    const request = { formats: ['gguf'] as ModelFormat[], runtime: 'catalog', perTask: 24 }
+    const first = createCatalogCache({ path, io, now: () => 1000 })
+    await first.load(request, async () => [model('disk', 'text-generation')])
+    let calls = 0
+    const second = createCatalogCache({ path, io, now: () => 2000 })
+    const result = await second.load(request, async () => {
+      calls++
+      throw new Error('provider offline')
+    })
+    assert.equal(calls, 0)
+    assert.equal(result.fromCache, true)
+    assert.equal(result.error, null)
+    assert.equal(result.fetchedAt, 1000)
+    assert.deepEqual(result.models.map((entry) => entry.id), ['disk'])
+  })
+
+  it('continues past a metadata-free legacy source to the first usable full source', async () => {
+    const path = '/data/catalog-cache.json'
+    const secondPath = '/data/catalog-cache-secondary.json'
+    const firstLegacy = JSON.stringify({ fetchedAt: 1000, models: [model('fallback-only', 'text-generation')] })
+    const secondLegacy = JSON.stringify({ fetchedAt: 1500, coverage: '*', models: [model('usable', 'text-generation')] })
+    const io = memoryIo({ [path]: firstLegacy, [secondPath]: secondLegacy })
+    const cache = createCatalogCache({ path, legacyPaths: [secondPath], io, now: () => 2000 })
+    let calls = 0
+    const result = await cache.load({ formats: ['gguf'], runtime: 'catalog', perTask: 24 }, async () => {
+      calls++
+      throw new Error('provider offline')
+    })
+    assert.equal(calls, 0)
+    assert.equal(result.fromCache, true)
+    assert.equal(result.error, null)
+    assert.deepEqual(result.models.map((entry) => entry.id), ['usable'])
+    assert.equal(io.files.get(path), firstLegacy)
+    assert.equal(io.files.get(secondPath), secondLegacy)
+  })
+
+  it('merges newer legacy tasks into populated canonical data and is idempotent', async () => {
+    const path = '/data/catalog-cache.json'
+    const tasks: ModelTask[] = ['text-generation', 'text-to-image']
+    const formats: ModelFormat[] = ['gguf']
+    const scope = { tasks, formats, runtime: 'catalog', perTask: 24 }
+    const canonicalKey = cacheScopeKey(scope)
+    const unrelatedKey = cacheScopeKey({ tasks: [], formats: ['safetensors'], runtime: 'catalog', perTask: 24 })
+    const unrelated = {
+      tasks: '*' as const,
+      formats: ['safetensors'] as ModelFormat[],
+      runtime: 'catalog',
+      perTask: 24,
+      fetchedAt: 500,
+      taskFetchedAt: {},
+      models: [model('unrelated', 'text-generation', ['safetensors'])]
+    }
+    const initial: CatalogCacheDocument = {
+      version: 2,
+      buckets: {
+        [canonicalKey]: {
+          ...scope,
+          fetchedAt: 1000,
+          taskFetchedAt: { 'text-generation': 3000, 'text-to-image': 1000 },
+          models: [model('canonical-text', 'text-generation'), model('old-canonical-image', 'text-to-image')]
+        },
+        [unrelatedKey]: unrelated
+      }
+    }
+    const io = memoryIo({ [versionedCachePath(path)]: JSON.stringify(initial) })
+    let writes = 0
+    const cache = createCatalogCache({
+      path,
+      io: {
+        read: io.read,
+        write: async (target, data) => { writes++; await io.write(target, data) }
+      },
+      now: () => 4000
+    })
+    const legacy = JSON.stringify({
+      fetchedAt: 2000,
+      coverage: '*',
+      models: [model('legacy-text', 'text-generation'), model('legacy-image', 'text-to-image')]
+    })
+    io.files.set('/legacy/catalog.json', legacy)
+    assert.equal(await cache.migrate(['/legacy/catalog.json'], scope), true)
+    assert.equal(writes, 1)
+    const merged = JSON.parse(io.files.get(versionedCachePath(path))!) as CatalogCacheDocument
+    const bucket = merged.buckets[canonicalKey]
+    assert.deepEqual(bucket.models.map((entry) => entry.id), ['canonical-text', 'legacy-image'])
+    assert.equal(bucket.taskFetchedAt['text-generation'], 3000)
+    assert.equal(bucket.taskFetchedAt['text-to-image'], 2000)
+    assert.deepEqual(merged.buckets[unrelatedKey], unrelated)
+    assert.equal(io.files.get('/legacy/catalog.json'), legacy)
+    const published = io.files.get(versionedCachePath(path))
+    assert.equal(await cache.migrate(['/legacy/catalog.json'], scope), false)
+    assert.equal(writes, 1)
+    assert.equal(io.files.get(versionedCachePath(path)), published)
+  })
+
+  it('converts legacy data with the requested task, format and per-task scope', async () => {
+    const path = '/data/catalog-cache.json'
+    const scope = { tasks: ['text-to-image'] as ModelTask[], formats: ['gguf'] as ModelFormat[], runtime: 'catalog', perTask: 7 }
+    const io = memoryIo({
+      '/legacy/catalog.json': JSON.stringify({
+        fetchedAt: 1000,
+        coverage: '*',
+        models: [model('legacy-text', 'text-generation'), model('legacy-image', 'text-to-image')]
+      })
+    })
+    const cache = createCatalogCache({ path, io, now: () => 2000 })
+    assert.equal(await cache.migrate(['/legacy/catalog.json'], scope), true)
+    const migrated = JSON.parse(io.files.get(versionedCachePath(path))!) as CatalogCacheDocument
+    const buckets = Object.values(migrated.buckets)
+    assert.equal(buckets.length, 1)
+    assert.deepEqual(buckets[0]?.tasks, ['text-to-image'])
+    assert.deepEqual(buckets[0]?.formats, ['gguf'])
+    assert.equal(buckets[0]?.runtime, 'catalog')
+    assert.equal(buckets[0]?.perTask, 7)
+    assert.deepEqual(buckets[0]?.models.map((entry) => entry.id), ['legacy-image'])
+  })
+
+  it('does not rewrite canonical data when every canonical task is newer than legacy data', async () => {
+    const path = '/data/catalog-cache.json'
+    const tasks: ModelTask[] = ['text-generation', 'text-to-image']
+    const scope = { tasks, formats: ['gguf'] as ModelFormat[], runtime: 'catalog', perTask: 24 }
+    const initial: CatalogCacheDocument = {
+      version: 2,
+      buckets: {
+        [cacheScopeKey(scope)]: {
+          ...scope,
+          fetchedAt: 3000,
+          taskFetchedAt: { 'text-generation': 3000, 'text-to-image': 3000 },
+          models: [model('canonical-text', 'text-generation'), model('canonical-image', 'text-to-image')]
+        }
+      }
+    }
+    const original = JSON.stringify(initial)
+    const io = memoryIo({
+      [versionedCachePath(path)]: original,
+      '/legacy/catalog.json': JSON.stringify({ fetchedAt: 2000, coverage: '*', models: [model('legacy', 'text-generation')] })
+    })
+    let writes = 0
+    const cache = createCatalogCache({
+      path,
+      io: { read: io.read, write: async (target, data) => { writes++; await io.write(target, data) } },
+      now: () => 4000
+    })
+    assert.equal(await cache.migrate(['/legacy/catalog.json'], scope), false)
+    assert.equal(writes, 0)
+    assert.equal(io.files.get(versionedCachePath(path)), original)
   })
 
   it('never treats metadata-free legacy data as a fresh full catalog', async () => {

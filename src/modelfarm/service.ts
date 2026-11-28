@@ -47,16 +47,24 @@ import type {
   ModelQueryResult,
   InstallProjection
 } from './contracts.js'
-import { ALL_MODEL_FORMATS, isGgufInstallable, MCP_CATALOG_POLICY, normalizeScopeTasks, runtimeForId } from './policy.js'
+import {
+  ALL_MODEL_FORMATS,
+  CATALOG_CACHE_RUNTIME,
+  isGgufInstallable,
+  MCP_CATALOG_POLICY,
+  normalizeScopeTasks,
+  runtimeForId,
+  type ModelFarmCatalogPolicy
+} from './policy.js'
 import type { ModelFarmPorts } from './ports.js'
 import { filterCatalogModels, queryModels } from './query.js'
 
-const INSTALL_FORMATS = [...MCP_CATALOG_POLICY.installFormats]
-const CATALOG_FORMATS = [...MCP_CATALOG_POLICY.formats]
+const INSTALL_FORMATS: Array<'gguf'> = ['gguf']
 const DOWNLOAD_HISTORY_LIMIT = 20
 
 export interface ModelFarmServiceOptions {
   now?: () => number
+  policy?: ModelFarmCatalogPolicy
 }
 
 export interface ModelFarmStatusReport {
@@ -170,6 +178,12 @@ function samePreferences(a: ModelFarmPreferences, b: ModelFarmPreferences): bool
 /** Create one isolated service instance over caller-supplied ports. */
 export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarmServiceOptions = {}): ModelFarmService {
   const now = options.now ?? Date.now
+  const selectedPolicy = options.policy ?? MCP_CATALOG_POLICY
+  const policy: ModelFarmCatalogPolicy = {
+    formats: [...selectedPolicy.formats],
+    perTask: selectedPolicy.perTask,
+    visibility: selectedPolicy.visibility
+  }
   const admitted = new Set<Promise<unknown>>()
   const activeDownloads = new Map<string, ActiveDownload>()
   const downloads: FarmDownload[] = []
@@ -241,15 +255,15 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
   }
 
   function reachableByDefault(): boolean {
-    return MCP_CATALOG_POLICY.visibility === 'reachable'
+    return policy.visibility === 'reachable'
   }
 
   function queryPolicy(input: ModelQueryInput, runtime: ScoreRuntime): ModelQueryInput {
     return {
       ...input,
-      // The MCP surface never broadens to another format through caller input.
-      formats: CATALOG_FORMATS,
-      defaultFormats: CATALOG_FORMATS,
+      // Catalog callers cannot broaden the selected policy through query input.
+      formats: policy.formats,
+      defaultFormats: policy.formats,
       runtime,
       onlyReachable: input.onlyReachable ?? reachableByDefault()
     }
@@ -257,21 +271,20 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
 
   async function catalog(refresh = false): Promise<CatalogLoadResult> {
     assertAccepting()
-    if (catalogCache && !refresh && catalogCache.error) return catalogCache
-    const runtime = selectedRuntime()
+    if (catalogCache && !refresh) return catalogCache
     const tasks = scopeTasks()
     const loaded = await ports.cache.load({
       tasks,
-      formats: CATALOG_FORMATS,
-      runtime: runtime.id,
-      perTask: MCP_CATALOG_POLICY.perTask,
+      formats: policy.formats,
+      runtime: CATALOG_CACHE_RUNTIME,
+      perTask: policy.perTask,
       refresh
     })
     checkpoint()
     const result: CatalogLoadResult = {
       ...loaded,
       // Cache adapters are not trusted to enforce the caller's format policy.
-      models: filterCatalogModels(loaded.models, { formats: CATALOG_FORMATS })
+      models: filterCatalogModels(loaded.models, { formats: policy.formats })
     }
     catalogCache = result
     return result
@@ -520,7 +533,7 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       startedAt: now()
     }
     downloads.unshift(entry)
-    if (controller) activeDownloads.set(repo.toLowerCase(), { controller, entry })
+    activeDownloads.set(repo.toLowerCase(), { controller, entry })
     return entry
   }
 
@@ -551,9 +564,26 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
     }
   }
 
+  async function recordInstallHistory(result: LlamafarmInstallResult): Promise<void> {
+    try {
+      await ports.settings.recordInstall(result)
+    } catch (cause) {
+      if ((closing || ports.lifecycle.isClosing()) && !expectedShutdownCause(cause)) {
+        ports.lifecycle.rememberShutdownError(cause)
+      }
+      // History is secondary to the completed transfer; never expose port errors
+      // that could contain private paths or credentials in the public result.
+      result.steps.push('Install history could not be saved.')
+      result.message += ' Install history could not be saved.'
+    }
+  }
+
   async function installOllama(inspection: InstallInspection, input: LlamafarmInstallInput): Promise<LlamafarmInstallResult> {
     const projection = inspection.projection as InstallProjection
     const descriptor = inspection.descriptor as RuntimeDescriptor
+    if (activeDownloads.has(inspection.repo.toLowerCase())) {
+      return installFailure(inspection.repo, inspection.runtimeId, descriptor, 'failed', `A download for ${inspection.repo} is already in progress.`, { steps: inspection.steps })
+    }
     const entry = startDownload(inspection.repo, inspection.runtimeId, inspection.neededBytes, null)
     let reference = projection.reference
     let output = ''
@@ -565,10 +595,10 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
         let modelfile = await ports.runtime.createModelfile(reference, offload)
         modelfiles.push(modelfile)
         checkpoint()
-        let created = await ports.runtime.run(['create', projection.modelName, modelfile.path], ports.lifecycle.signal)
-        checkpoint()
+        let created = await ports.runtime.run(['create', projection.modelName, '--file', modelfile.path], ports.lifecycle.signal)
         output = combineOutput(output, created.output)
         if (!created.ok && isQuantTagRejection(combineOutput(created.output, created.error))) {
+          checkpoint()
           const fallback = latestReference(reference)
           if (fallback !== reference) {
             steps.push(`Fallback: ollama create ${projection.modelName} from ${fallback}`)
@@ -576,50 +606,20 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
             modelfile = await ports.runtime.createModelfile(reference, offload)
             modelfiles.push(modelfile)
             checkpoint()
-            created = await ports.runtime.run(['create', projection.modelName, modelfile.path], ports.lifecycle.signal)
-            checkpoint()
+            created = await ports.runtime.run(['create', projection.modelName, '--file', modelfile.path], ports.lifecycle.signal)
             output = combineOutput(output, created.output)
           }
         }
         if (!created.ok) throw new Error(created.error || created.output || `Could not import ${reference} into Ollama.`)
         reference = projection.modelName
       } else {
-        let pulled = await ports.runtime.pull(reference)
-        checkpoint()
+        // The runtime adapter owns quant-tag fallback and reports the effective reference.
+        const pulled = await ports.runtime.pull(reference)
         output = combineOutput(output, pulled.output)
-        if (!pulled.ok && isQuantTagRejection(combineOutput(pulled.output, pulled.error))) {
-          const fallback = latestReference(reference)
-          if (fallback !== reference) {
-            steps.push(`Fallback: ollama pull ${fallback}`)
-            reference = fallback
-            pulled = await ports.runtime.pull(reference)
-            checkpoint()
-            output = combineOutput(output, pulled.output)
-          }
-        }
         if (!pulled.ok) throw new Error(pulled.error || pulled.output || `Could not pull ${reference} from Ollama.`)
+        reference = pulled.reference ?? reference
       }
-      entry.file = null
       settleDownload(entry, 'done')
-      const baseUrl = runtimeBaseUrl(inspection.runtimeId)
-      const provider = ports.runtime.providerBaseUrl({ api: descriptor.api, baseUrl })
-      const result: LlamafarmInstallResult = {
-        ok: true,
-        repo: inspection.repo,
-        reference,
-        modelName: projection.modelName,
-        reason: 'installed',
-        message: projection.quantFallback ? `Installed ${projection.modelName} in Ollama using its default quantization.` : `Installed ${projection.modelName} in Ollama.`,
-        output,
-        steps,
-        runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
-        file: null,
-        astrlink: provider ? { baseUrl: provider, model: reference, capability: 'openai.chat' } : null
-      }
-      await ports.settings.recordInstall(result)
-      checkpoint()
-      invalidateMachine()
-      return result
     } catch (cause) {
       if (closing || ports.lifecycle.isClosing() || ports.lifecycle.signal.aborted) {
         if (ports.lifecycle.signal.aborted && expectedShutdownCause(cause)) {
@@ -633,6 +633,25 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
     } finally {
       for (const modelfile of modelfiles) await cleanupModelfile(modelfile)
     }
+
+    invalidateMachine()
+    const baseUrl = runtimeBaseUrl(inspection.runtimeId)
+    const provider = ports.runtime.providerBaseUrl({ api: descriptor.api, baseUrl })
+    const result: LlamafarmInstallResult = {
+      ok: true,
+      repo: inspection.repo,
+      reference,
+      modelName: projection.modelName,
+      reason: 'installed',
+      message: projection.quantFallback ? `Installed ${projection.modelName} in Ollama using its default quantization.` : `Installed ${projection.modelName} in Ollama.`,
+      output,
+      steps,
+      runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
+      file: null,
+      astrlink: provider ? { baseUrl: provider, model: reference, capability: 'openai.chat' } : null
+    }
+    await recordInstallHistory(result)
+    return result
   }
 
   async function installFile(inspection: InstallInspection): Promise<LlamafarmInstallResult> {
@@ -648,8 +667,9 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
     const signal = AbortSignal.any([controller.signal, ports.lifecycle.signal])
     const steps = [...inspection.steps]
     let output = ''
+    let downloaded: { path: string; bytes: number }
     try {
-      const downloaded = await ports.runtime.downloadGguf(file, directory, {
+      downloaded = await ports.runtime.downloadGguf(file, directory, {
         signal,
         onProgress(progress) {
           entry.receivedBytes = progress.receivedBytes
@@ -657,51 +677,6 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
           entry.percent = progress.totalBytes ? Math.min(100, Math.round((progress.receivedBytes / progress.totalBytes) * 100)) : 0
         }
       })
-      checkpoint()
-      entry.file = downloaded.path
-      settleDownload(entry, 'done')
-      const modelName = modelNameFromPath(downloaded.path)
-      let baseUrl: string | null = null
-      let servingError: string | null = null
-      if (descriptor.accepts === 'server') {
-        try {
-          const started = await ports.runtime.startServer(descriptor, downloaded.path, {
-            signal: ports.lifecycle.signal,
-            ...(descriptor.id === 'vllm' ? { tokenizer: inspection.model?.id ?? inspection.repo } : {})
-          })
-          checkpoint()
-          steps.push(...started.steps)
-          output = combineOutput(output, started.log)
-          baseUrl = started.ok ? started.baseUrl : null
-          if (!started.ok) servingError = started.message
-        } catch (cause) {
-          if (closing || ports.lifecycle.isClosing()) throw cause
-          servingError = errorMessage(cause)
-          steps.push(`Server startup failed: ${servingError}`)
-        }
-      } else {
-        baseUrl = ports.runtime.status(descriptor.id)?.baseUrl ?? null
-      }
-      const provider = ports.runtime.providerBaseUrl({ api: descriptor.api, baseUrl })
-      const result: LlamafarmInstallResult = {
-        ok: true,
-        repo: inspection.repo,
-        reference: downloaded.path,
-        modelName,
-        reason: 'installed',
-        message: servingError
-          ? `${modelName} is installed at ${downloaded.path}, but ${descriptor.label} could not start serving it: ${servingError}`
-          : `Installed ${modelName} in ${descriptor.label}${descriptor.accepts === 'folder' ? '; open the model folder to load it' : ''}.`,
-        output,
-        steps,
-        runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
-        file: { path: downloaded.path, bytes: downloaded.bytes },
-        astrlink: provider ? { baseUrl: provider, model: modelName, capability: 'openai.chat' } : null
-      }
-      await ports.settings.recordInstall(result)
-      checkpoint()
-      invalidateMachine()
-      return result
     } catch (cause) {
       if (controller.signal.aborted || ports.lifecycle.signal.aborted || closing || ports.lifecycle.isClosing()) {
         if (controller.signal.aborted || expectedShutdownCause(cause)) {
@@ -715,6 +690,56 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
     } finally {
       if (activeDownloads.get(inspection.repo.toLowerCase())?.entry === entry) activeDownloads.delete(inspection.repo.toLowerCase())
     }
+
+    // Transfer evidence is final before serving startup or history persistence.
+    entry.file = downloaded.path
+    settleDownload(entry, 'done')
+    invalidateMachine()
+    const modelName = modelNameFromPath(downloaded.path)
+    let baseUrl: string | null = null
+    let servingError: string | null = null
+    if (descriptor.accepts === 'server') {
+      try {
+        const started = await ports.runtime.startServer(descriptor, downloaded.path, {
+          signal: ports.lifecycle.signal,
+          ...(descriptor.id === 'vllm' ? { tokenizer: inspection.model?.id ?? inspection.repo } : {})
+        })
+        steps.push(...started.steps)
+        output = combineOutput(output, started.log)
+        baseUrl = started.ok ? started.baseUrl : null
+        if (!started.ok) servingError = started.message
+      } catch (cause) {
+        if (closing || ports.lifecycle.isClosing() || ports.lifecycle.signal.aborted) {
+          servingError = expectedShutdownCause(cause)
+            ? 'Serving startup cancelled while toolbox-mcp is shutting down.'
+            : `Serving startup failed: ${errorMessage(cause)}`
+          if (!expectedShutdownCause(cause)) ports.lifecycle.rememberShutdownError(cause)
+        } else {
+          servingError = errorMessage(cause)
+        }
+        steps.push(`Server startup failed: ${servingError}`)
+      }
+    } else {
+      baseUrl = ports.runtime.status(descriptor.id)?.baseUrl ?? null
+    }
+    const provider = ports.runtime.providerBaseUrl({ api: descriptor.api, baseUrl })
+    const result: LlamafarmInstallResult = {
+      ok: true,
+      repo: inspection.repo,
+      reference: downloaded.path,
+      modelName,
+      reason: 'installed',
+      message: servingError
+        ? `${modelName} is installed at ${downloaded.path}, but ${descriptor.label} could not start serving it: ${servingError}`
+        : `Installed ${modelName} in ${descriptor.label}${descriptor.accepts === 'folder' ? '; open the model folder to load it' : ''}.`,
+      output,
+      steps,
+      runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
+      file: { path: downloaded.path, bytes: downloaded.bytes },
+      astrlink: provider ? { baseUrl: provider, model: modelName, capability: 'openai.chat' } : null
+    }
+    await recordInstallHistory(result)
+    return result
   }
 
   async function install(input: LlamafarmInstallInput): Promise<LlamafarmInstallResult> {
@@ -802,12 +827,11 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
     const before = ports.settings.preferences()
     const preferences = legacy == null ? before : await ports.settings.migratePreferences(legacy)
     checkpoint()
-    const runtime = selectedRuntime()
     const scope: CatalogScope = {
       tasks: scopeTasks(),
-      formats: CATALOG_FORMATS,
-      runtime: runtime.id,
-      perTask: MCP_CATALOG_POLICY.perTask
+      formats: policy.formats,
+      runtime: CATALOG_CACHE_RUNTIME,
+      perTask: policy.perTask
     }
     const cacheMigrated = await ports.cache.migrate([input.legacyCatalogPath], scope)
     checkpoint()
@@ -876,7 +900,7 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       if (!query) return base
       let models: CatalogModel[]
       try {
-        models = await ports.catalog.searchCatalog(query, { formats: CATALOG_FORMATS })
+        models = await ports.catalog.searchCatalog(query, { formats: [...policy.formats] })
         checkpoint()
       } catch (cause) {
         if (closing || ports.lifecycle.isClosing()) throw cause
@@ -925,13 +949,13 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       if (!input.repo?.trim()) return { machine, machineGrade, scenario, model: null, grade: null, error: null }
       let model: CatalogModel | null
       try {
-        model = await ports.catalog.fetchModelById(normalizedRepo(input.repo), { formats: CATALOG_FORMATS })
+        model = await ports.catalog.fetchModelById(normalizedRepo(input.repo), { formats: [...ALL_MODEL_FORMATS] })
         checkpoint()
       } catch (cause) {
         if (closing || ports.lifecycle.isClosing()) throw cause
         return { machine, machineGrade, scenario, model: null, grade: null, error: errorMessage(cause) }
       }
-      if (!model) return { machine, machineGrade, scenario, model: null, grade: null, error: `No GGUF weights found for ${normalizedRepo(input.repo)}.` }
+      if (!model) return { machine, machineGrade, scenario, model: null, grade: null, error: `No GGUF or safetensors weights found for ${normalizedRepo(input.repo)}.` }
       const grade: SetupGrade = gradeSetup(machine, model, scenario)
       return { machine, machineGrade, scenario, model, grade, error: null }
     }),

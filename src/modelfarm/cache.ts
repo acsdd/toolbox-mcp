@@ -64,8 +64,19 @@ function uniqueModels(models: readonly CatalogModel[]): CatalogModel[] {
 }
 
 function matchesRequestFormats(model: CatalogModel, formats: readonly ModelFormat[]): boolean {
-  if (!Array.isArray(model.formats) || model.formats.length === 0) return false
+  if (!model || !Array.isArray(model.formats) || model.formats.length === 0) return false
   return model.formats.some((format) => formats.includes(format))
+}
+
+function usableLegacyModel(model: unknown, request: CatalogLoadRequest): model is CatalogModel {
+  if (!model || typeof model !== 'object') return false
+  const candidate = model as Partial<CatalogModel>
+  if (typeof candidate.id !== 'string' || !candidate.id.trim()) return false
+  if (typeof candidate.label !== 'string' || !candidate.label.trim()) return false
+  if (!candidate.task || !ALL_MODEL_TASKS.includes(candidate.task)) return false
+  const explicitTasks = Array.isArray(request.tasks) && request.tasks.length > 0
+  if (explicitTasks && !request.tasks?.includes(candidate.task)) return false
+  return matchesRequestFormats(candidate as CatalogModel, request.formats)
 }
 
 export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
@@ -115,10 +126,11 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
     const targetTasks = explicit ? normalizeScopeTasks(request.tasks) : [...ALL_MODEL_TASKS]
     const fullCoverage = !explicit
 
-    // The provider request must start before the first await, so the bucket
-    // age reflects the moment the provider started working. The disk is read
-    // afterwards; a disk hit then wins over the fresh fetch.
-    const coverage = freshCoverage(document, request)
+    // Hydrate first so a complete fresh disk cache can satisfy the request
+    // without starting provider work. The fetch timestamp is still captured
+    // when the provider actually starts below.
+    const hydrated = await hydrate(request)
+    const coverage = freshCoverage(hydrated, request)
     const missing = targetTasks.filter((task) => !coverage.has(task))
     const needsFetch = request.refresh === true || missing.length > 0
 
@@ -132,9 +144,6 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
       }
     }
 
-    // The provider request starts before the disk is touched: the bucket age
-    // must reflect the moment the provider started working, not the moment the
-    // cache finished reading its document.
     const started = startFetches(fetch, request, fullCoverage ? null : (request.refresh === true ? targetTasks : missing), formats)
 
     let fetchedModels: CatalogModel[] = []
@@ -148,8 +157,8 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
       fetchError = cause instanceof Error ? cause.message : String(cause)
     }
 
-    const hydrated = await hydrate(request)
-    const diskCoverage = freshCoverage(hydrated, request)
+    const latest = await hydrate(request)
+    const diskCoverage = freshCoverage(latest, request)
     const diskComplete = request.refresh !== true && targetTasks.every((task) => diskCoverage.has(task))
 
     if (diskComplete) {
@@ -332,18 +341,25 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
     return uniqueModels([...kept, ...fetched])
   }
 
-  async function hydrate(request: CatalogLoadRequest, legacyFiles: readonly string[] = legacyPaths): Promise<CatalogCacheDocument> {
+  async function readCanonicalDocument(): Promise<CatalogCacheDocument | null> {
     const raw = await io.read(canonicalPath)
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as CatalogCacheDocument
-        if (parsed?.version === CANONICAL_VERSION && parsed.buckets) {
-          document = { version: CANONICAL_VERSION, buckets: parsed.buckets }
-          return document
-        }
-      } catch {
-        // A damaged document is replaced by a fresh fetch.
+    if (!raw) return null
+    try {
+      const parsed = JSON.parse(raw) as CatalogCacheDocument
+      if (parsed?.version === CANONICAL_VERSION && parsed.buckets) {
+        return { version: CANONICAL_VERSION, buckets: parsed.buckets }
       }
+    } catch {
+      // A damaged document is replaced by a fresh fetch.
+    }
+    return null
+  }
+
+  async function hydrate(request: CatalogLoadRequest, legacyFiles: readonly string[] = legacyPaths): Promise<CatalogCacheDocument> {
+    const canonical = await readCanonicalDocument()
+    if (canonical) {
+      document = canonical
+      return document
     }
 
     const legacy = await readLegacyDocument(request, legacyFiles)
@@ -363,26 +379,41 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
   }
 
   async function readLegacyDocument(request: CatalogLoadRequest, legacyFiles: readonly string[] = legacyPaths): Promise<{ bucket: CatalogCacheBucket | null; models: CatalogModel[] }> {
+    const fallback: CatalogModel[] = []
+    const explicitTasks = Array.isArray(request.tasks) && request.tasks.length > 0
+    const tasks = explicitTasks ? normalizeScopeTasks(request.tasks) : [...ALL_MODEL_TASKS]
     for (const legacyPath of new Set(legacyFiles)) {
       const raw = await io.read(legacyPath)
       if (!raw) continue
-      let parsed: { version?: unknown; fetchedAt?: number; coverage?: unknown; models?: unknown } | null = null
+      let parsed: { version?: unknown; fetchedAt?: unknown; coverage?: unknown; models?: unknown } | null = null
       try {
         parsed = JSON.parse(raw)
       } catch {
         continue
       }
       if (!parsed || parsed.version === CANONICAL_VERSION) continue
-      const models = Array.isArray(parsed.models) ? (parsed.models as CatalogModel[]) : []
-      // Legacy data without coverage metadata never proves a full catalog.
-      if (parsed.coverage !== '*') return { bucket: null, models }
-      if (typeof parsed.fetchedAt !== 'number') return { bucket: null, models }
-      if (!models.every((model) => matchesRequestFormats(model, request.formats))) {
-        return { bucket: null, models }
-      }
+      const sourceModels = Array.isArray(parsed.models) ? parsed.models : []
+      const candidates = sourceModels.filter((model) => {
+        if (!model || typeof model !== 'object') return true
+        const task = (model as Partial<CatalogModel>).task
+        // Valid models for other tasks are outside a caller-scoped migration;
+        // malformed entries remain candidates so validation can reject them.
+        return typeof task !== 'string'
+          || !ALL_MODEL_TASKS.includes(task as ModelTask)
+          || !explicitTasks
+          || tasks.includes(task as ModelTask)
+      })
+      const usable = candidates.filter((model): model is CatalogModel => usableLegacyModel(model, request))
+      fallback.push(...usable)
+      // Metadata-free, malformed and wrong-format data can still supply stale
+      // fallback models, but cannot mask a later source with full coverage.
+      if (parsed.coverage !== '*') continue
+      if (typeof parsed.fetchedAt !== 'number' || !Number.isFinite(parsed.fetchedAt) || parsed.fetchedAt < 0) continue
+      if (usable.length === 0 || usable.length !== candidates.length) continue
+      const models = uniqueModels(usable)
       return {
         bucket: {
-          tasks: '*',
+          tasks: explicitTasks ? tasks : '*',
           formats: [...request.formats],
           runtime: request.runtime,
           perTask: request.perTask,
@@ -393,7 +424,7 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
         models
       }
     }
-    return { bucket: null, models: [] }
+    return { bucket: null, models: uniqueModels(fallback) }
   }
 
   function staleModels(request: CatalogLoadRequest, formats: ModelFormat[]): CatalogModel[] {
@@ -403,6 +434,105 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
     return uniqueModels([...fromBuckets, ...legacyModels]).filter((model) => matchesRequestFormats(model, formats))
   }
 
+  function taskStamp(bucket: CatalogCacheBucket, task: ModelTask): number {
+    return bucket.taskFetchedAt[task] ?? bucket.fetchedAt
+  }
+
+  function modelsForTask(bucket: CatalogCacheBucket, task: ModelTask): CatalogModel[] {
+    return bucket.models.filter((model) => model.task === task)
+  }
+
+  /** Merge only legacy tasks that are newer; canonical ties always win. */
+  function mergeLegacyDocument(
+    latest: CatalogCacheDocument,
+    imported: CatalogCacheBucket
+  ): CatalogCacheDocument | null {
+    const request: CatalogLoadRequest = {
+      formats: imported.formats,
+      runtime: imported.runtime,
+      perTask: imported.perTask
+    }
+    const matching = Object.values(latest.buckets).filter((bucket) => matchesScope(bucket, request))
+    const importedTasks = bucketTasks(imported)
+    const targetTasks = new Set(importedTasks)
+    const covering = matching.length === 1
+      ? matching.find((bucket) => importedTasks.every((task) => bucketTasks(bucket).includes(task)))
+      : undefined
+    const buckets = new Map(Object.entries(latest.buckets))
+
+    if (covering) {
+      const taskFetchedAt = { ...covering.taskFetchedAt }
+      let models = [...covering.models]
+      let changed = false
+      for (const task of importedTasks) {
+        const importedStamp = taskStamp(imported, task)
+        if (importedStamp <= taskStamp(covering, task)) continue
+        models = replaceTaskModels(models, new Set([task]), modelsForTask(imported, task))
+        taskFetchedAt[task] = importedStamp
+        changed = true
+      }
+      if (!changed) return null
+      const coveringTasks = bucketTasks(covering)
+      const nextBucket: CatalogCacheBucket = {
+        ...covering,
+        models: uniqueModels(models),
+        taskFetchedAt,
+        fetchedAt: Math.min(...coveringTasks.map((task) => taskStamp({ ...covering, taskFetchedAt }, task)))
+      }
+      const key = Object.entries(latest.buckets).find(([, bucket]) => bucket === covering)?.[0]
+      if (key) buckets.set(key, nextBucket)
+      return { version: CANONICAL_VERSION, buckets: Object.fromEntries(buckets) }
+    }
+
+    const canonicalStamps = new Map<ModelTask, number>()
+    for (const bucket of matching) {
+      for (const task of bucketTasks(bucket)) {
+        canonicalStamps.set(task, Math.max(canonicalStamps.get(task) ?? Number.NEGATIVE_INFINITY, taskStamp(bucket, task)))
+      }
+    }
+    if (!importedTasks.some((task) => taskStamp(imported, task) > (canonicalStamps.get(task) ?? Number.NEGATIVE_INFINITY))) {
+      return null
+    }
+
+    const allTasks = ALL_MODEL_TASKS.filter((task) => targetTasks.has(task) || canonicalStamps.has(task))
+    const taskFetchedAt: Partial<Record<ModelTask, number>> = {}
+    const models: CatalogModel[] = []
+    for (const task of allTasks) {
+      let winner: CatalogCacheBucket | null = null
+      let newest = Number.NEGATIVE_INFINITY
+      if (targetTasks.has(task)) {
+        winner = imported
+        newest = taskStamp(imported, task)
+      }
+      for (const bucket of matching) {
+        if (!bucketTasks(bucket).includes(task)) continue
+        const stamp = taskStamp(bucket, task)
+        if (stamp >= newest) {
+          winner = bucket
+          newest = stamp
+        }
+      }
+      if (!winner) continue
+      taskFetchedAt[task] = newest
+      models.push(...modelsForTask(winner, task))
+    }
+    const fullCoverage = imported.tasks === '*' || matching.some((bucket) => bucket.tasks === '*')
+    const merged: CatalogCacheBucket = {
+      tasks: fullCoverage ? '*' : allTasks,
+      formats: [...imported.formats],
+      runtime: imported.runtime,
+      perTask: imported.perTask,
+      fetchedAt: Math.min(...allTasks.map((task) => taskFetchedAt[task] as number)),
+      taskFetchedAt,
+      models: uniqueModels(models)
+    }
+    for (const [key, bucket] of buckets) {
+      if (matching.includes(bucket)) buckets.delete(key)
+    }
+    buckets.set(bucketKey(merged), merged)
+    return { version: CANONICAL_VERSION, buckets: Object.fromEntries(buckets) }
+  }
+
   async function writeDocument(next: CatalogCacheDocument): Promise<void> {
     await io.write(canonicalPath, JSON.stringify(next))
   }
@@ -410,9 +540,18 @@ export function createCatalogCache(options: CatalogCacheOptions): CatalogCache {
   async function migrate(legacyFiles: readonly string[], scope: CatalogScope): Promise<boolean> {
     const request: CatalogLoadRequest = { ...scope, formats: [...scope.formats] }
     return enqueue(async () => {
-      const before = await io.read(canonicalPath).catch(() => null)
-      const imported = await hydrate(request, legacyFiles)
-      return !before && Object.keys(imported.buckets).length > 0
+      // Migration shares the publication queue and re-reads the canonical
+      // document after earlier publications have completed.
+      const latest = await readCanonicalDocument() ?? { version: CANONICAL_VERSION, buckets: {} }
+      document = latest
+      const imported = await readLegacyDocument(request, legacyFiles)
+      legacyModels = imported.models
+      if (!imported.bucket) return false
+      const next = mergeLegacyDocument(latest, imported.bucket)
+      if (!next) return false
+      await writeDocument(next)
+      document = next
+      return true
     })
   }
 

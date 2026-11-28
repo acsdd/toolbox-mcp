@@ -6,12 +6,20 @@ export const CATALOG_PER_TASK = 24
 export const MODEL_CATALOG_CACHE_VERSION = 2 as const
 export const ALL_MODEL_TASKS: readonly ModelTask[] = MODEL_TASKS.map((entry) => entry.task)
 export const ALL_MODEL_FORMATS: readonly ModelFormat[] = ['gguf', 'safetensors']
+/** Catalog identity is independent of the runtime selected for scoring. */
+export const CATALOG_CACHE_RUNTIME = 'catalog'
 
-export const MCP_CATALOG_POLICY = {
-  formats: ['gguf'] as const,
+export type ModelFarmCatalogPolicy = {
+  formats: readonly ModelFormat[]
+  perTask: number
+  visibility: 'reachable' | 'all'
+}
+
+export const MCP_CATALOG_POLICY: ModelFarmCatalogPolicy & { installFormats: readonly ['gguf'] } = {
+  formats: ['gguf'],
   perTask: CATALOG_PER_TASK,
-  visibility: 'reachable' as const,
-  installFormats: ['gguf'] as const
+  visibility: 'all',
+  installFormats: ['gguf']
 }
 
 export const LLAMAFARM_CATALOG_POLICY = {
@@ -65,9 +73,10 @@ export function mergeModelFarmPreferences(currentRaw: unknown, legacyRaw: unknow
     if (valid(legacy[key])) return legacy[key]
     return DEFAULT_MODEL_FARM_PREFS[key]
   }
+  const taskFilter = pick('taskFilter', (value): value is string => typeof value === 'string' && value.trim().length <= TASK_FILTER_MAX_LENGTH)
   return {
     scenario: pick('scenario', (value): value is 'now' | 'total' => value === 'now' || value === 'total'),
-    taskFilter: pick('taskFilter', (value): value is string => typeof value === 'string' && value.trim().length <= TASK_FILTER_MAX_LENGTH),
+    taskFilter: taskFilter.trim(),
     minParams: pick('minParams', (value): value is number | null => value === null || validBound(value, MIN_PARAM_OPTIONS)),
     maxParams: pick('maxParams', (value): value is number | null => value === null || validBound(value, MAX_PARAM_OPTIONS)),
     showReds: pick('showReds', (value): value is boolean => typeof value === 'boolean')
