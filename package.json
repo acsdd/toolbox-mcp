@@ -28,11 +28,35 @@
   "engines": {
     "node": ">=22"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json",
+    "./modelfarm": {
+      "types": "./dist/modelfarm/service.d.ts",
+      "default": "./dist/modelfarm/service.js"
+    },
+    "./modelfarm/query": {
+      "types": "./dist/modelfarm/query.d.ts",
+      "default": "./dist/modelfarm/query.js"
+    },
+    "./modelfarm/contracts": {
+      "types": "./dist/modelfarm/contracts.d.ts",
+      "default": "./dist/modelfarm/contracts.js"
+    },
+    "./modelfarm/runtime": {
+      "types": "./dist/modelfarm/runtime.d.ts",
+      "default": "./dist/modelfarm/runtime.js"
+    }
+  },
   "bin": {
     "toolbox-mcp": "./dist/index.js"
   },
   "files": [
     "dist/**/*.js",
+    "dist/**/*.d.ts",
     "dist/tool-contract.json",
     "scripts"
   ],
