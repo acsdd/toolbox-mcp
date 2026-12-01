@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { WIDGET_HOST_CSS } from '@toolbox/widgets'
 import { createServices, type Services } from './services.js'
+import { validateMarketplaceHost } from './marketplace-companion.js'
 import { createTerminal, type Terminal } from './terminal.js'
 import { TOOL_GROUPS, catalogEntries, schemaParams } from './catalog.js'
 import { createActivity, type Activity } from './activity.js'
@@ -104,13 +105,14 @@ ${WIDGET_HOST_CSS}
   }
   button, input, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
-  button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
   }
   @media (forced-colors: active) {
     .btn, .card, .tile, .hero, .term, .sidebar .foot { border-color: CanvasText !important; }
+    button[aria-pressed="true"] { border-color: Highlight; }
     :focus-visible { outline: 2px solid Highlight !important; outline-offset: 3px; }
   }
 
@@ -265,7 +267,7 @@ ${WIDGET_HOST_CSS}
   .mf-purpose-filters .label { color: var(--muted); font-size: .625rem; margin-right: 2px; }
   .mf-purpose-chip { min-height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; }
   .mf-purpose-chip:hover { border-color: var(--accent); }
-  .mf-purpose-chip[aria-pressed="true"] { border-color: var(--accent); background: #12241a; }
+  .mf-purpose-chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 0 -2px var(--accent); }
   .mf-purpose-chip .count { margin-left: 5px; color: var(--dim); }
   .mf-list-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 8px; color: var(--muted); font-size: .625rem; }
   .mf-list-nav .controls { display: flex; gap: 6px; }
@@ -2883,6 +2885,24 @@ export function startPanel(services: Services, options: PanelOptions = {}): Prom
         }
 
         // --- llamafarm -----------------------------------------------------
+        if (req.method === 'POST' && url.pathname === '/api/llamafarm/status') {
+          const raw = await readJson<{ forceDetect?: unknown }>(req)
+          send(res, 200, JSON.stringify(await services.llamafarmStatusReport(raw.forceDetect === true)))
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/api/llamafarm/catalog') {
+          const raw = await readJson<{ refresh?: unknown }>(req)
+          send(res, 200, JSON.stringify(await services.llamafarmCatalog(raw.refresh === true)))
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/api/llamafarm/grade') {
+          const raw = await readJson<{ repo?: unknown; scenario?: unknown }>(req)
+          send(res, 200, JSON.stringify(await services.llamafarmGrade({
+            ...(typeof raw.repo === 'string' ? { repo: raw.repo } : {}),
+            scenario: raw.scenario === 'total' ? 'total' : 'now'
+          })))
+          return
+        }
         if (req.method === 'POST' && url.pathname === '/api/llamafarm/score') {
           const raw = await readJson<{
             scenario?: 'now' | 'total'
@@ -2981,6 +3001,21 @@ export function startPanel(services: Services, options: PanelOptions = {}): Prom
         }
         if (req.method === 'POST' && url.pathname === '/api/marketplace/refresh') {
           send(res, 200, JSON.stringify(await services.marketplaceRefresh()))
+          return
+        }
+        if (req.method === 'POST' && url.pathname === '/api/marketplace/install-desktop') {
+          const raw = await readJson<{ id?: unknown; host?: unknown }>(req)
+          const id = typeof raw.id === 'string' ? raw.id.trim().toLowerCase() : ''
+          if (id !== 'modelfarm' && id !== 'llamafarm') {
+            throw new HttpError(400, 'Only the Model Farm companion can be staged for Desktop.')
+          }
+          let host
+          try {
+            host = validateMarketplaceHost(raw.host)
+          } catch (error) {
+            throw new HttpError(400, error instanceof Error ? error.message : String(error))
+          }
+          send(res, 200, JSON.stringify(await services.marketplaceInstall('modelfarm', host)))
           return
         }
         if (req.method === 'POST' && url.pathname === '/api/marketplace/install') {

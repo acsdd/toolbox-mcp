@@ -58,13 +58,17 @@
     "dist/**/*.js",
     "dist/**/*.d.ts",
     "dist/tool-contract.json",
-    "scripts"
+    "scripts",
+    "companion/**/*.twidget",
+    "companion/*.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/export-tool-contract.mjs",
     "start": "npm run build && node dist/index.js",
     "panel": "npm run build && node dist/panel.js",
     "portable": "node scripts/pack-portable.mjs",
+    "companion": "node scripts/pack-companion.mjs",
+    "verify:companion": "node scripts/verify-companion.mjs",
     "release:notes": "node scripts/release-notes.cjs",
     "test": "npm run build && node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit -p tsconfig.json",

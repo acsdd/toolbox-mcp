@@ -155,7 +155,7 @@ describe('panel accessibility', () => {
     assert.match(reply.body, /heading\.focus\(\{ preventScroll: true \}\)/)
     // Links get the same visible ring as controls; the browser default is
     // near-black and disappears against the dark panel.
-    assert.match(reply.body, /a:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 3px; \}/)
+    assert.match(reply.body, /:is\([^)]*\ba\b[^)]*\):focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 3px; \}/)
   })
 
   it('keeps a visible keyboard focus ring on the terminal prompt', async () => {
@@ -275,6 +275,123 @@ describe('panel body handling', () => {
       body: JSON.stringify({ watchlist: ['bitcoin'], padding: 'x'.repeat(1_200_000) })
     })
     assert.equal(reply.status, 413)
+  })
+})
+
+describe('panel Model Farm companion routes', () => {
+  it('returns the machine status report and forwards explicit redetection', async () => {
+    const calls: boolean[] = []
+    const status = { cpu: 'test-cpu', grade: { score: 80 } }
+    const scoped = await startPanel({
+      ...services,
+      llamafarmStatusReport: async (forceDetect) => {
+        calls.push(forceDetect)
+        return status
+      }
+    } as unknown as typeof services, { port: 0 })
+    try {
+      const reply = await ask({ port: scoped.port, path: '/api/llamafarm/status', method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forceDetect: true }) })
+      assert.equal(reply.status, 200)
+      assert.deepEqual(JSON.parse(reply.body), status)
+      assert.deepEqual(calls, [true])
+    } finally {
+      await scoped.close()
+    }
+  })
+
+  it('returns the cached catalog and forwards explicit refresh', async () => {
+    const calls: boolean[] = []
+    const catalog = { models: [{ id: 'Qwen/test' }], fetchedAt: 123, error: null }
+    const scoped = await startPanel({
+      ...services,
+      llamafarmCatalog: async (refresh) => {
+        calls.push(refresh)
+        return catalog
+      }
+    } as unknown as typeof services, { port: 0 })
+    try {
+      const reply = await ask({ port: scoped.port, path: '/api/llamafarm/catalog', method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh: true }) })
+      assert.equal(reply.status, 200)
+      assert.deepEqual(JSON.parse(reply.body), catalog)
+      assert.deepEqual(calls, [true])
+    } finally {
+      await scoped.close()
+    }
+  })
+
+  it('grades a repository and supports machine-only grading with normalized scenarios', async () => {
+    const calls: Array<{ repo?: string; scenario: 'now' | 'total' }> = []
+    const scoped = await startPanel({
+      ...services,
+      llamafarmGrade: async (input) => {
+        calls.push(input)
+        return { ...input, model: null, grade: null, error: null }
+      }
+    } as unknown as typeof services, { port: 0 })
+    try {
+      const first = await ask({ port: scoped.port, path: '/api/llamafarm/grade', method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: 'Qwen/test', scenario: 'total' }) })
+      assert.equal(first.status, 200)
+      assert.deepEqual(JSON.parse(first.body), { repo: 'Qwen/test', scenario: 'total', model: null, grade: null, error: null })
+      const machineOnly = await ask({ port: scoped.port, path: '/api/llamafarm/grade', method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo: 42, scenario: 'later' }) })
+      assert.equal(machineOnly.status, 200)
+      assert.deepEqual(JSON.parse(machineOnly.body), { scenario: 'now', model: null, grade: null, error: null })
+      assert.deepEqual(calls, [{ repo: 'Qwen/test', scenario: 'total' }, { scenario: 'now' }])
+    } finally {
+      await scoped.close()
+    }
+  })
+})
+
+describe('panel Desktop companion staging', () => {
+  it('forwards only the canonical companion and a validated Desktop host', async () => {
+    const calls: Array<{ id: unknown; host: unknown }> = []
+    const staged = {
+      moduleId: 'modelfarm', status: 'ready-for-desktop', desktopActionRequired: true,
+      companion: { id: 'modelfarm', path: 'D:/staged/modelfarm.twidget' }
+    }
+    const scoped = await startPanel({
+      ...services,
+      marketplaceInstall: async (id: unknown, host: unknown) => {
+        calls.push({ id, host })
+        return staged
+      }
+    } as unknown as typeof services, { port: 0 })
+    const host = { application: 'toolbox-desktop', version: '0.10.0', capabilities: ['toolbox-control'] }
+    try {
+      const reply = await ask({ port: scoped.port, path: '/api/marketplace/install-desktop', method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'llamafarm', host }) })
+      assert.equal(reply.status, 200)
+      assert.deepEqual(JSON.parse(reply.body), staged)
+      assert.deepEqual(calls, [{ id: 'modelfarm', host }])
+    } finally {
+      await scoped.close()
+    }
+  })
+
+  it('rejects missing host context, malformed hosts, and unrelated modules before staging', async () => {
+    let calls = 0
+    const scoped = await startPanel({
+      ...services,
+      marketplaceInstall: async () => { calls += 1; throw new Error('must not run') }
+    } as unknown as typeof services, { port: 0 })
+    try {
+      for (const body of [
+        { id: 'modelfarm' },
+        { id: 'modelfarm', host: { application: 'toolbox-desktop', version: 'latest', capabilities: [] } },
+        { id: 'crypto-watch', host: { application: 'toolbox-desktop', version: '0.10.0', capabilities: [] } }
+      ]) {
+        const reply = await ask({ port: scoped.port, path: '/api/marketplace/install-desktop', method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        assert.equal(reply.status, 400)
+      }
+      assert.equal(calls, 0)
+    } finally {
+      await scoped.close()
+    }
   })
 })
 

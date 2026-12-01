@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Model Farm</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="Model Farm">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-copy"><strong>Model Farm</strong><small>Local fit workbench</small></span>
+      </div>
+      <div class="topbar-actions">
+        <span id="connection-state" class="connection-state" role="status">Connecting</span>
+        <button id="refresh-button" class="button button-quiet" type="button" data-action="refresh">
+          <span class="button-icon" aria-hidden="true">↻</span>
+          Refresh catalog
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <div id="global-error" class="alert alert-error" hidden>
+        <div><strong>Model Farm could not finish that request.</strong><p id="global-error-text"></p></div>
+        <button class="button button-quiet" type="button" data-action="retry">Try again</button>
+      </div>
+      <div id="notice" class="alert alert-notice" hidden>
+        <p id="notice-text"></p>
+        <button class="icon-button" type="button" data-action="dismiss-notice" aria-label="Dismiss notification">×</button>
+      </div>
+
+      <section id="machine-panel" class="machine-bench" aria-labelledby="machine-title">
+        <div class="bench-heading">
+          <div>
+            <p class="eyebrow">This machine</p>
+            <h1 id="machine-title">Fit bench</h1>
+          </div>
+          <span id="scenario-label" class="scenario-label">Memory free now</span>
+        </div>
+        <div class="bench-layout">
+          <div class="bench-score">
+            <div class="score-plate">
+              <strong id="machine-score">—</strong><span>/ 100</span>
+            </div>
+            <p id="machine-grade">Reading hardware</p>
+            <p id="machine-summary" class="muted">Detecting this PC…</p>
+            <div id="runtime-state" class="runtime-state"></div>
+          </div>
+          <div id="machine-axes" class="bench-axes" aria-label="Machine capability axes">
+            <div class="axis-skeleton"></div><div class="axis-skeleton"></div><div class="axis-skeleton"></div><div class="axis-skeleton"></div>
+          </div>
+        </div>
+        <p id="weakest-link" class="weakest-link"></p>
+      </section>
+
+      <section class="catalog-section" aria-labelledby="catalog-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">Scored catalog</p><h2 id="catalog-title">What runs here</h2></div>
+          <p id="result-summary" class="result-summary" role="status">Loading models…</p>
+        </div>
+
+        <form id="filter-form" class="filter-bench">
+          <label class="search-field">
+            <span>Find a model</span>
+            <div class="search-input-wrap">
+              <span class="search-glyph" aria-hidden="true"></span>
+              <input id="search-input" type="search" maxlength="200" autocomplete="off" placeholder="Name or Hugging Face repo">
+            </div>
+          </label>
+          <fieldset class="scenario-control">
+            <legend>Fit scenario</legend>
+            <div class="segmented-control">
+              <button type="button" data-action="scenario" data-scenario="now" aria-pressed="true">Runs now</button>
+              <button type="button" data-action="scenario" data-scenario="total" aria-pressed="false">Whole machine</button>
+            </div>
+          </fieldset>
+          <div class="filter-actions">
+            <button id="live-search-button" class="button button-secondary" type="submit">Search Hugging Face</button>
+            <button id="catalog-button" class="button button-quiet" type="button" data-action="catalog" hidden>Browse catalog</button>
+          </div>
+          <label class="visibility-control">
+            <input id="show-unreachable" type="checkbox">
+            <span class="check-box" aria-hidden="true"></span>
+            <span>Include models with no path to run here</span>
+          </label>
+        </form>
+
+        <div id="catalog-error" class="alert alert-error" hidden><p id="catalog-error-text"></p></div>
+        <div id="downloads-panel" class="downloads-panel" hidden>
+          <div class="downloads-heading"><strong>Local transfers</strong><span>Managed by Toolbox MCP</span></div>
+          <div id="downloads-list"></div>
+        </div>
+        <div id="model-groups" class="model-groups" aria-live="polite" aria-busy="true">
+          <div class="empty-state"><span class="loading-bar" aria-hidden="true"></span><strong>Reading the catalog</strong><p>Fit scores use real model sizes and this PC’s available hardware.</p></div>
+        </div>
+      </section>
+
+      <footer class="companion-footer">
+        <span class="footer-mark" aria-hidden="true"></span>
+        <p><strong>Local by design.</strong> Public catalog lookups and model downloads are handled by Toolbox MCP. This panel cannot open network connections itself.</p>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="install-dialog" class="install-dialog" aria-labelledby="install-title">
+    <div id="install-content"></div>
+  </dialog>
+  <script type="module" src="index.js"></script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { writeChecksums } from './checksums.mjs'
+import { portableModuleFilter } from './portable-modules.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const toolchain = resolve(process.argv[2] ?? join(root, '../toolbox-desktop'))
@@ -25,6 +26,7 @@ function run(script, args = [], cwd = root) {
 run(join(root, 'node_modules/typescript/bin/tsc'), ['-p', join(widgets, 'tsconfig.json')], widgets)
 run(join(root, 'node_modules/typescript/bin/tsc'), ['-p', join(root, 'tsconfig.json')])
 run(join(root, 'scripts/export-tool-contract.mjs'))
+run(join(root, 'scripts/verify-companion.mjs'))
 
 // Stage outside the workspace to avoid editor locks on Electron/ASAR files.
 const stage = await mkdtemp(join(tmpdir(), 'modelfarm-portable-'))
@@ -42,18 +44,17 @@ await cp(join(root, 'dist'), join(appDir, 'dist'), {
 })
 await copyFile(join(root, 'scripts/desktop.cjs'), join(appDir, 'scripts/desktop.cjs'))
 await copyFile(join(root, 'scripts/desktop-main.cjs'), join(appDir, 'scripts/desktop-main.cjs'))
+await cp(join(root, 'companion'), join(appDir, 'companion'), { recursive: true })
 
-async function copyModules(source, destination, excludeWidgets = false) {
-  const excluded = new Set(['.bin', '.package-lock.json', '@types', 'typescript', 'undici-types'])
-  if (excludeWidgets) excluded.add('@toolbox')
+async function copyModules(source, destination, excludedRoots = []) {
   await cp(source, destination, {
     recursive: true,
     dereference: true,
-    filter: (path) => !excluded.has(relative(source, path).split(sep)[0])
+    filter: portableModuleFilter(source, excludedRoots)
   })
 }
 
-await copyModules(join(root, 'node_modules'), join(appDir, 'node_modules'), true)
+await copyModules(join(root, 'node_modules'), join(appDir, 'node_modules'), [manifest.name, '@toolbox'])
 const packagedWidgets = join(appDir, 'node_modules/@toolbox/widgets')
 await mkdir(packagedWidgets, { recursive: true })
 // Never follow the workspace link wholesale: only ship the widget runtime.
@@ -87,6 +88,7 @@ await writeFile(join(appDir, 'package.json'), JSON.stringify({
       'dist/tool-contract.json',
       'scripts/desktop.cjs',
       'scripts/desktop-main.cjs',
+      'companion/**/*',
       'package.json'
     ],
     win: { icon: join(toolchain, 'build/icon.png'), target: [{ target: 'portable', arch: ['x64'] }, { target: 'nsis', arch: ['x64'] }] },

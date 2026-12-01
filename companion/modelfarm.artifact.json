@@ -1,0 +1,14 @@
+{
+  "format": "toolbox-widget",
+  "version": 1,
+  "sha256": "c7a07db26cd6c335c9839ef1d5b54ac82e7ca7604fa59fe71d344ca76a7a9dc9",
+  "compressedBytes": 14693,
+  "uncompressedBytes": 54335,
+  "signature": {
+    "format": "toolbox-widget-signature",
+    "formatVersion": 1,
+    "algorithm": "ed25519",
+    "keyId": "toolbox-release-2026-11-28-313f421960ff0964",
+    "value": "6LfkOfHIPJtDSmByHFQl6XQmIqZ+YPBtDMyNsW17quFr9rTELBDHiko1fVWPJcCDNVMuODYVcbb90glIN+GSCQ=="
+  }
+}

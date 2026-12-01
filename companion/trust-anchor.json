@@ -1,0 +1,11 @@
+{
+  "algorithm": "ed25519",
+  "keyId": "toolbox-release-2026-11-28-313f421960ff0964",
+  "fingerprintSha256": "313f421960ff096406487640d2ab7c39de561ada58c182e3bdd1ed19ba89f5c6",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAyZ8xvSJF42+YhUK9EOGYzB0SILOYk2bx2zijEHpieZU=\n-----END PUBLIC KEY-----\n",
+  "createdAt": "2026-11-28T01:10:36.426Z",
+  "usage": [
+    "toolbox-widget",
+    "toolbox-runtime-manifest"
+  ]
+}

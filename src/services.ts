@@ -30,6 +30,7 @@ import {
   parseBundle,
   planOllamaInstall,
   probeOllamaCli,
+  resolveModule,
   scoreModels,
   searchCatalog,
   searchModules,
@@ -57,6 +58,7 @@ import {
   type ScoreRuntime,
   type SetupGrade,
   type TopProcess,
+  type TwidgetVerifierOptions,
   type WidgetBundleEntry
 } from '@toolbox/widgets'
 import { randomUUID } from 'node:crypto'
@@ -64,7 +66,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir, homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { DEFAULT_MODEL_FARM_PREFS, NOTE_MAX_LENGTH, NOTE_REPO_MAX_LENGTH, cleanStaleTempFiles, loadCatalogCache, loadSettings, recordModelInstall, sanitizeModelFarmPrefs, sanitizeModelNotes, saveCatalogCache, saveSettings, type ModelFarmPrefs, type ModelInstallRecord, type StoredSettings } from './config.js'
+import { DEFAULT_MODEL_FARM_PREFS, NOTE_MAX_LENGTH, NOTE_REPO_MAX_LENGTH, cleanStaleTempFiles, configDir, loadCatalogCache, loadSettings, recordModelInstall, sanitizeModelFarmPrefs, sanitizeModelNotes, saveCatalogCache, saveSettings, type ModelFarmPrefs, type ModelInstallRecord, type StoredSettings } from './config.js'
 import { createNativeCredentialStore, type CredentialStore } from './credentials.js'
 import {
   OllamaExitObservationError,
@@ -104,6 +106,7 @@ import {
   type RuntimeStatus
 } from './runtimes.js'
 import { appVersion } from './version.js'
+import { stageCompanion, type MarketplaceHost, type StagedCompanion } from './marketplace-companion.js'
 
 function isCatalogModel(value: unknown): value is CatalogModel {
   const candidate = value as Partial<CatalogModel> | null
@@ -174,6 +177,14 @@ interface ServicesOptions {
   homeDir?: string
   /** Settings persistence boundary; injectable so commit ordering and failures are exercised offline. */
   saveSettingsImpl?: (settings: StoredSettings) => Promise<void>
+  /** Authoritative Desktop host context, supplied only by a trusted local adapter. */
+  marketplaceHost?: MarketplaceHost
+  /** Directory carrying package-owned companion .twidget files. */
+  companionDirectory?: string
+  /** MCP-owned opaque staging area; it is not Desktop's active widget directory. */
+  companionStageDirectory?: string
+  /** Public-key verifier boundary; tests use ephemeral keys instead of the release key. */
+  companionVerifierOptions?: TwidgetVerifierOptions
 }
 
 export interface LlamafarmScoreInput {
@@ -348,11 +359,17 @@ export interface MarketplaceListResult {
 }
 
 export interface MarketplaceInstallResult {
+  /** Canonical registry id after alias resolution. */
+  moduleId: string
+  status: 'installed' | 'ready-for-desktop'
+  /** True only when a verified companion still needs Desktop's install/activate transaction. */
+  desktopActionRequired: boolean
   installed: string[]
   applied: string[]
   missingCredentials: string[]
   note: string | null
   remoteTools: string[]
+  companion: StagedCompanion | null
 }
 
 export interface CryptoState {
@@ -585,6 +602,7 @@ export function createServices(options: ServicesOptions = {}) {
   let catalogError: string | null = null
   let registry: { modules: MarketplaceModule[]; updated: string; fetchedAt: number } | null = null
   let registryError: string | null = null
+  let registryOperation: Promise<void> | null = null
   let gateway: { status: GatewayStatus; fetchedAt: number } | null = null
   let runtimeReport: RuntimeReport | null = null
   let runtimeDetectionVersion = 0
@@ -1868,6 +1886,7 @@ export function createServices(options: ServicesOptions = {}) {
   async function marketplaceRegistry(forceRefresh = false): Promise<void> {
     const fresh = registry !== null && Date.now() - registry.fetchedAt < REGISTRY_TTL_MS
     if (!forceRefresh && (fresh || (registry !== null && registryError !== null))) return
+    if (!forceRefresh && registryOperation !== null) return registryOperation
     const registryFetch: FetchLike = (input, init) => {
       const signals = [init?.signal, shutdownController.signal].filter(
         (signal): signal is AbortSignal => signal != null
@@ -1888,10 +1907,17 @@ export function createServices(options: ServicesOptions = {}) {
         registryError = cause instanceof Error ? cause.message : String(cause)
       }
     })()
+    registryOperation = operation
     registryOperations.add(operation)
     void operation.then(
-      () => registryOperations.delete(operation),
-      () => registryOperations.delete(operation)
+      () => {
+        registryOperations.delete(operation)
+        if (registryOperation === operation) registryOperation = null
+      },
+      () => {
+        registryOperations.delete(operation)
+        if (registryOperation === operation) registryOperation = null
+      }
     )
     await operation
   }
@@ -2184,21 +2210,44 @@ export function createServices(options: ServicesOptions = {}) {
    * gated modules install enabled and report what still needs wiring.
    * Built-ins cannot be installed (they already are).
    */
-  async function marketplaceInstall(id: unknown): Promise<MarketplaceInstallResult> {
+  async function marketplaceInstall(
+    id: unknown,
+    host: MarketplaceHost | undefined = options.marketplaceHost
+  ): Promise<MarketplaceInstallResult> {
     if (typeof id !== 'string' || id.trim() === '') throw new Error('A module id is required.')
-    const moduleId = id.trim()
+    await marketplaceRegistry()
+    assertAccepting()
+    const module = resolveModule(registry?.modules ?? [], id)
+    if (!module) throw new Error(`Unknown module "${id}". Refresh the marketplace and try again.`)
+    const moduleId = module.id
     return withMarketplaceLifecycle(moduleId, async () => {
       assertAccepting()
-      await marketplaceRegistry()
-      assertAccepting()
-      const module = registry?.modules.find((m) => m.id === moduleId)
-      if (!module) throw new Error(`Unknown module "${id}". Refresh the marketplace and try again.`)
       if (module.builtIn) throw new Error(`"${module.name}" is built in — nothing to install.`)
 
       let applied: string[] = []
       let missingCredentials: string[] = []
       let note: string | null = null
       let remoteTools: string[] = []
+      if (module.source !== undefined || module.artifact !== undefined) {
+        const companion = await stageCompanion({
+          module,
+          host,
+          companionDirectory: options.companionDirectory,
+          companionStageDirectory: options.companionStageDirectory ?? join(configDir(), 'companions'),
+          verifierOptions: options.companionVerifierOptions
+        })
+        return {
+          moduleId,
+          status: 'ready-for-desktop',
+          desktopActionRequired: true,
+          installed: [...settings.current.marketplace.installed],
+          applied: [],
+          missingCredentials: [],
+          note: `Verified "${companion.id}" ${companion.version} and staged it. Toolbox Desktop must install it, then you can activate it explicitly.`,
+          remoteTools: [],
+          companion
+        }
+      }
       if (module.type === 'remote-server') {
         const tools = await remoteConnectModule(module)
         remoteTools = tools.map((tool) => tool.name)
@@ -2222,19 +2271,29 @@ export function createServices(options: ServicesOptions = {}) {
           return [...draft.marketplace.installed]
         })
       }
-      return { installed, applied, missingCredentials, note, remoteTools }
+      return {
+        moduleId,
+        status: 'installed',
+        desktopActionRequired: false,
+        installed,
+        applied,
+        missingCredentials,
+        note,
+        remoteTools,
+        companion: null
+      }
     })
   }
 
   /** Uninstall marks the module removed; widget settings are left intact. */
   async function marketplaceUninstall(id: unknown): Promise<{ installed: string[] }> {
     if (typeof id !== 'string' || id.trim() === '') throw new Error('A module id is required.')
-    const moduleId = id.trim()
+    await marketplaceRegistry()
+    assertAccepting()
+    const module = resolveModule(registry?.modules ?? [], id)
+    const moduleId = module?.id ?? id.trim()
     return withMarketplaceLifecycle(moduleId, async () => {
       assertAccepting()
-      await marketplaceRegistry()
-      assertAccepting()
-      const module = registry?.modules.find((m) => m.id === moduleId)
       if (module?.builtIn) throw new Error(`"${module.name}" is built in — it cannot be uninstalled.`)
       const installed = await commitSettings((draft) => {
         draft.marketplace.installed = draft.marketplace.installed.filter((entry) => entry !== moduleId)

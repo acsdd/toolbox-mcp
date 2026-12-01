@@ -1,0 +1,12 @@
+{
+  "id": "modelfarm",
+  "name": "Model Farm",
+  "version": "0.2.0",
+  "entry": { "html": "index.html", "js": "index.js", "css": "styles.css" },
+  "requirements": {
+    "application": "toolbox-desktop",
+    "minVersion": "0.10.0",
+    "capabilities": ["toolbox-control"]
+  },
+  "createdAt": "2026-11-29T00:00:00.000Z"
+}
