@@ -15,6 +15,7 @@ import { createTerminal, type Terminal } from './terminal.js'
 import { TOOL_GROUPS, catalogEntries, schemaParams } from './catalog.js'
 import { createActivity, type Activity } from './activity.js'
 import { appVersion } from './version.js'
+import { toolboxReadiness } from './readiness.js'
 import { proxiedToolAnnotations } from './remote.js'
 import { buildToolContract } from './tool-contract.js'
 import { createShutdown, watchShutdownSignals, watchStartup } from './lifecycle.js'
@@ -2818,6 +2819,11 @@ export function startPanel(services: Services, options: PanelOptions = {}): Prom
               }))
             ]
           }))
+          return
+        }
+        if (req.method === 'GET' && url.pathname === '/api/health') {
+          const toolCount = catalogEntries().length + services.remoteToolMetadata().length
+          send(res, 200, JSON.stringify(toolboxReadiness(`http://127.0.0.1:${panelPort}/`, toolCount)))
           return
         }
         if (req.method === 'GET' && url.pathname === '/api/tool-contract') {

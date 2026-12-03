@@ -10,6 +10,7 @@ import { createServices } from './services.js'
 import { startPanel } from './panel.js'
 import { jsonSchemaToZodShape, proxiedToolAnnotations } from './remote.js'
 import { appVersion } from './version.js'
+import { toolboxReadiness } from './readiness.js'
 import { TOOL_CATALOG } from './catalog.js'
 import { createActivity } from './activity.js'
 import { createShutdown, watchShutdownSignals, watchStartup } from './lifecycle.js'
@@ -67,6 +68,8 @@ const json = (value: unknown) => ({
   isError: isFailure(value)
 })
 
+let panelUrl = ''
+
 // --- tool handlers -----------------------------------------------------------
 //
 // The metadata lives in the shared catalog so the ops panel renders exactly
@@ -76,6 +79,8 @@ type ToolArgs = Record<string, unknown>
 type ToolHandler = (args: ToolArgs) => Promise<CallToolResult>
 
 const handlers: Record<string, ToolHandler> = {
+  toolbox_status: async () => json(toolboxReadiness(panelUrl, registeredToolCount())),
+
   // crypto-watch
   crypto_status: async () => json(services.crypto),
   crypto_refresh: async () => json(await services.cryptoRefresh()),
@@ -207,6 +212,12 @@ const handlers: Record<string, ToolHandler> = {
   }
 }
 
+function registeredToolCount(): number {
+  let count = TOOL_CATALOG.length
+  for (const tools of remoteRegistrations.values()) count += tools.length
+  return count
+}
+
 const startup = (async () => {
   shutdown.assertOpen()
   await services.init()
@@ -233,6 +244,7 @@ const startup = (async () => {
   await server.connect(new StdioServerTransport())
   shutdown.assertOpen()
   const panel = shutdown.own(await startPanel(services, { activity }))
+  panelUrl = `http://127.0.0.1:${panel.port}/`
   console.error(`toolbox-mcp ready. Ops panel: http://127.0.0.1:${panel.port}/`)
 
   const restored = await services.remoteRestore()

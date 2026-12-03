@@ -545,6 +545,27 @@ describe('panel settings editing', () => {
 })
 
 describe('panel tool catalog', () => {
+  it('publishes a machine-readable readiness endpoint', async () => {
+    const reply = await ask({ path: '/api/health' })
+    assert.equal(reply.status, 200)
+    const data = JSON.parse(reply.body) as {
+      ok: boolean
+      ready: boolean
+      service: string
+      version: string
+      transport: string
+      panel: string
+      toolCount: number
+    }
+    assert.equal(data.ok, true)
+    assert.equal(data.ready, true)
+    assert.equal(data.service, 'toolbox-mcp')
+    assert.equal(data.transport, 'stdio')
+    assert.match(data.panel, /^http:\/\/127\.0\.0\.1:\d+\/$/)
+    const catalog = await ask({ path: '/api/catalog' })
+    assert.equal(data.toolCount, JSON.parse(catalog.body).tools.length)
+  })
+
   it('publishes the tool surface the MCP server registers', async () => {
     const reply = await ask({ path: '/api/catalog' })
     assert.equal(reply.status, 200)

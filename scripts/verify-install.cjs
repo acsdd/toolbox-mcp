@@ -86,6 +86,21 @@ async function main() {
         const origin = `http://127.0.0.1:${port}`
         const catalog = await readPanelCatalog(origin)
         assert.equal(catalog.tools.length, tools.length, 'panel and MCP server disagree on the tool count')
+        const healthResponse = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(1_000) })
+        assert.equal(healthResponse.status, 200, 'panel readiness endpoint did not answer')
+        const health = await healthResponse.json()
+        assert.equal(health.ok, true)
+        assert.equal(health.ready, true)
+        assert.equal(health.service, 'toolbox-mcp')
+        assert.equal(health.transport, 'stdio')
+        assert.equal(health.panel, `${origin}/`)
+        assert.equal(health.toolCount, tools.length)
+
+        const statusCall = await request('tools/call', { name: 'toolbox_status', arguments: {} })
+        assert.notEqual(statusCall.isError, true, `toolbox_status failed: ${JSON.stringify(statusCall.content)}`)
+        const statusText = statusCall.content.find((item) => item.type === 'text')?.text
+        assert.ok(statusText, 'toolbox_status did not return JSON text')
+        assert.deepEqual(JSON.parse(statusText), health, 'MCP and panel readiness payloads disagree')
         return catalog
       }
     })

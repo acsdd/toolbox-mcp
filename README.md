@@ -58,6 +58,7 @@ Part of the Toolbox family:
 
 | Tool | What it does |
 | --- | --- |
+| `toolbox_status` | Read MCP readiness, version, transport, panel address and registered tool count |
 | `crypto_status` / `crypto_refresh` / `crypto_set_watchlist` / `crypto_series` | CoinGecko watchlist and price history |
 | `gmail_status` / `gmail_check` / `gmail_connect` / `gmail_disconnect` | Read-only Gmail IMAP checks (App Password, 16 chars) |
 | `system_stats` / `system_processes` | CPU / memory / disk and top processes |

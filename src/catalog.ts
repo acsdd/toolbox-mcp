@@ -54,7 +54,7 @@ export interface ToolSpec {
 }
 
 const READ_ONLY_TOOLS = new Set([
-  'crypto_status', 'crypto_refresh', 'crypto_series', 'gmail_status', 'gmail_check',
+  'toolbox_status', 'crypto_status', 'crypto_refresh', 'crypto_series', 'gmail_status', 'gmail_check',
   'system_stats', 'system_processes', 'llamafarm_status', 'llamafarm_catalog',
   'llamafarm_score', 'llamafarm_refresh', 'llamafarm_grade', 'llamafarm_search',
   'llamafarm_quants', 'llamafarm_run_now', 'llamafarm_progress', 'llamafarm_notes', 'runtimes_detect',
@@ -87,6 +87,14 @@ export function toolAnnotations(name: string): ToolAnnotations {
 }
 
 const TOOL_SPECS: Omit<ToolSpec, 'annotations'>[] = [
+  // --- server readiness ----------------------------------------------------
+  {
+    name: 'toolbox_status',
+    group: 'system',
+    description: 'Toolbox MCP readiness: service identity, version, transport, panel address and registered tool count.',
+    shape: {}
+  },
+
   // --- crypto-watch ---------------------------------------------------------
   {
     name: 'crypto_status',
