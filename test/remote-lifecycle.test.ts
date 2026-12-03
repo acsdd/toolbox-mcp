@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
+import { Agent } from 'undici'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
@@ -114,6 +115,30 @@ test('failed remote connect bounds transport cleanup and retains both failures',
     rejectClose(new Error('transport close failed'))
     await connecting.catch(() => {})
   }
+})
+
+test('synchronous transport close failure still destroys its dispatcher', async (t) => {
+  const connectFailure = new Error('connect failed')
+  const closeFailure = new Error('close failed synchronously')
+  let dispatcherDestroyed = 0
+  const connectMock = mock.method(Client.prototype, 'connect', (() => Promise.reject(connectFailure)) as never)
+  const closeMock = mock.method(StreamableHTTPClientTransport.prototype, 'close', (() => { throw closeFailure }) as never)
+  const destroyMock = mock.method(Agent.prototype, 'destroy', (() => {
+    dispatcherDestroyed += 1
+    return Promise.resolve()
+  }) as never)
+  t.after(() => {
+    connectMock.mock.restore()
+    closeMock.mock.restore()
+    destroyMock.mock.restore()
+  })
+
+  await assert.rejects(connectRemote('https://8.8.8.8/mcp'), (error: unknown) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [connectFailure, closeFailure])
+    return true
+  })
+  assert.equal(dispatcherDestroyed, 1)
 })
 
 test('remote endpoint resolution observes caller cancellation', { timeout: 1000 }, async () => {
