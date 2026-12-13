@@ -158,6 +158,11 @@ const handlers: Record<string, ToolHandler> = {
     }
   },
 
+  // llamafarm: inference tracking
+  llamafarm_inference_status: async (_args) => json(services.inferenceTracker.getLiveStatus()),
+  llamafarm_inference_actuals: async (args) =>
+    json(services.inferenceTracker.queryActuals({ repo: args.repo as string | undefined })),
+
   // local runtimes
   runtimes_detect: async (args) => json(await services.runtimesDetect(args.refresh === true)),
   runtimes_install: async (args) =>

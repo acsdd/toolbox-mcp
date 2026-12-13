@@ -22,7 +22,9 @@ same parent directory, then install the locked dependencies:
 ```powershell
 git clone https://github.com/acsdd/toolbox-widgets.git
 git clone https://github.com/acsdd/toolbox-mcp.git
-Set-Location .\toolbox-mcp
+Set-Location .\toolbox-widgets
+npm ci
+Set-Location ..\toolbox-mcp
 npm ci
 npm run build
 ```

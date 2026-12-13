@@ -3117,6 +3117,19 @@ export function startPanel(services: Services, options: PanelOptions = {}): Prom
           return
         }
 
+        // --- inference tracker ---------------------------------------------
+        if (req.method === 'GET' && url.pathname === '/api/inference/status') {
+          const result = services.inferenceTracker.getLiveStatus()
+          send(res, 200, JSON.stringify(result))
+          return
+        }
+        if (req.method === 'GET' && url.pathname.startsWith('/api/inference/actuals')) {
+          const repo = url.searchParams.get('repo') ?? undefined
+          const result = services.inferenceTracker.queryActuals({ repo })
+          send(res, 200, JSON.stringify(result))
+          return
+        }
+
         send(res, 404, JSON.stringify({ error: 'Not found' }))
       } catch (cause) {
         // Client-side problems keep their own status; everything else is a

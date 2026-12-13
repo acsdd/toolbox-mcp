@@ -70,6 +70,8 @@ Part of the Toolbox family:
 | `llamafarm_run_now` / `llamafarm_progress` | Best green model per task right now; status, percent and bytes of tracked folder downloads |
 | `llamafarm_cancel` | Stop an in-progress GGUF download started by the panel or a tool (Ollama-owned pulls cannot be cancelled from the panel and keep running in the background) |
 | `llamafarm_notes` / `llamafarm_note` | Read or save the free-form note kept per model repo (why you kept it, which quant fits); the panel shows it in the model detail |
+| `llamafarm_inference_status` | Live inference status for the active model: runtime, session duration, RAM/VRAM usage, tokens/sec, and latency; returns null fields when no model is running |
+| `llamafarm_inference_actuals` | Persisted inference actuals (peak RAM/VRAM, mean tokens/sec, mean latency) for every model that has run; filter by repo id prefix with the optional `repo` parameter |
 | `runtimes_detect` / `runtimes_install` / `runtimes_use` / `runtimes_models` / `runtimes_download` | Local model runtimes: find Ollama, LM Studio, llama.cpp, Jan, GPT4All, KoboldCpp, LocalAI, vLLM, llamafile and text-generation-webui, install Ollama, and choose which one the Model Farm installs into |
 | `marketplace_list` / `marketplace_install` / `marketplace_uninstall` | Live module marketplace (public registry, installs via the bundle validator) |
 | `remote_status` | Connected remote MCP servers and their tool counts |
@@ -242,7 +244,9 @@ Node.js and no administrator rights — see
 ```bash
 git clone https://github.com/acsdd/toolbox-widgets.git
 git clone https://github.com/acsdd/toolbox-mcp.git
-cd toolbox-mcp
+cd toolbox-widgets
+npm ci
+cd ../toolbox-mcp
 npm ci
 npm start          # MCP server on stdio + ops panel on 127.0.0.1:3851
 ```
@@ -327,12 +331,17 @@ Installing, updating, rolling back and uninstalling are described in
 
 ### Build the app
 
-The build borrows the Electron toolchain from the sibling desktop
-checkout (`../toolbox-desktop`, the `toolbox-desktop` repo), so that checkout has to be
-present with its dependencies installed.
+The build borrows the Electron toolchain and app icon from the sibling
+`toolbox-desktop` checkout. Clone `toolbox-widgets`, `toolbox-desktop` and
+`toolbox-mcp` into the same parent directory, then install dependencies in all
+three repositories. From their common parent directory, run the following.
+The widgets install is needed because the packaged app copies its runtime
+dependencies from that checkout.
 
 ```bash
-npm install
+cd toolbox-widgets && npm ci
+cd ../toolbox-desktop && npm ci
+cd ../toolbox-mcp && npm ci
 npm run portable      # → dist/ModelFarm-Portable-0.9.27.exe + dist/ModelFarm-Setup-0.9.27.exe
 ```
 

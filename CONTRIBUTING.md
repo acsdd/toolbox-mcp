@@ -11,14 +11,17 @@ both repositories into the same folder:
 ```bash
 git clone https://github.com/acsdd/toolbox-widgets.git
 git clone https://github.com/acsdd/toolbox-mcp.git
-cd toolbox-mcp
+cd toolbox-widgets
+npm ci
+cd ../toolbox-mcp
 npm ci
 npm run build
 ```
 
-Node.js 22 or newer is required. The packaged app borrows its Electron
-toolchain from `../toolbox-desktop`; you only need that checkout to build the
-installers.
+Node.js 22 or newer is required. To build the packaged app, also clone
+`toolbox-desktop` next to these two repositories and run `npm ci` in that
+checkout. Then `npm run portable` in `toolbox-mcp` builds the portable
+executable and installer.
 
 ## Tests
 

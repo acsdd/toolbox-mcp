@@ -10,6 +10,7 @@ import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import { normalizeWatchlist } from '@toolbox/widgets'
+import type { ActualRecord } from './inference/contracts.js'
 
 /** Browsing options the Model Farm panel remembers across restarts. */
 export interface ModelFarmPrefs {
@@ -126,6 +127,85 @@ export function sanitizeModelNotes(raw: unknown): Record<string, string> {
   return Object.fromEntries(entries)
 }
 
+/** Persisted inference actuals per model key. */
+export const MAX_INFERENCE_ACTUALS = 500
+export const ACTUAL_KEY_MAX_LENGTH = 300
+
+function isFinitePositive(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0
+}
+
+function isFiniteNonNegative(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0
+}
+
+function isNonNegativeInteger(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0
+}
+
+function isPositiveInteger(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 1
+}
+
+function isNumberOrNull(v: unknown): v is number | null {
+  return v === null || (typeof v === 'number' && Number.isFinite(v))
+}
+
+/**
+ * Validate a single raw entry from the inferenceActuals record.
+ * Returns null for any malformed entry so the caller can skip it.
+ */
+function parseActualRecord(key: string, value: unknown): ActualRecord | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const v = value as Record<string, unknown>
+
+  if (typeof v.repoId !== 'string') return null
+  if (typeof v.runtimeId !== 'string') return null
+  if (!isFinitePositive(v.startedAt)) return null
+  if (!isFiniteNonNegative(v.endedAt) || (v.endedAt as number) < (v.startedAt as number)) return null
+  if (!isFiniteNonNegative(v.peakRamBytes)) return null
+  if (!isNumberOrNull(v.peakVramBytes)) return null
+  if (!isNumberOrNull(v.meanTokensPerSec)) return null
+  if (!isNumberOrNull(v.meanTtftMs)) return null
+  if (!isNonNegativeInteger(v.sampleCount)) return null
+  if (!isPositiveInteger(v.sessionCount)) return null
+  if (!isFinitePositive(v.lastSeen)) return null
+  if (typeof v.error !== 'boolean') return null
+
+  return {
+    repoId: v.repoId as string,
+    runtimeId: v.runtimeId as string,
+    startedAt: v.startedAt as number,
+    endedAt: v.endedAt as number,
+    peakRamBytes: v.peakRamBytes as number,
+    peakVramBytes: v.peakVramBytes as number | null,
+    meanTokensPerSec: v.meanTokensPerSec as number | null,
+    meanTtftMs: v.meanTtftMs as number | null,
+    sampleCount: v.sampleCount as number,
+    sessionCount: v.sessionCount as number,
+    lastSeen: v.lastSeen as number,
+    error: v.error as boolean,
+  }
+}
+
+/**
+ * Validate stored inference actuals: drop malformed entries, sort by lastSeen
+ * descending, and retain only the newest MAX_INFERENCE_ACTUALS entries so
+ * settings cannot grow without bound.
+ */
+export function sanitizeInferenceActuals(raw: unknown): Record<string, ActualRecord> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
+  const valid: [string, ActualRecord][] = []
+  for (const [key, value] of Object.entries(raw)) {
+    if (!key || key.length > ACTUAL_KEY_MAX_LENGTH) continue
+    const record = parseActualRecord(key, value)
+    if (record === null) continue
+    valid.push([key, record])
+  }
+  valid.sort((a, b) => b[1].lastSeen - a[1].lastSeen)
+  return Object.fromEntries(valid.slice(0, MAX_INFERENCE_ACTUALS))
+}
+
 export interface StoredSettings {
   version: 2
   cryptoWatchlist: string[]
@@ -137,6 +217,8 @@ export interface StoredSettings {
   modelFarm: ModelFarmPrefs
   modelInstalls: ModelInstallRecord[]
   modelNotes: Record<string, string>
+  /** Persisted inference actuals keyed by model ID. Optional for backwards compatibility. */
+  inferenceActuals?: Record<string, ActualRecord>
 }
 
 export interface LegacyGmailSettings {
@@ -191,6 +273,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
       modelFarm?: unknown
       modelInstalls?: unknown
       modelNotes?: unknown
+      inferenceActuals?: unknown
     }
     const rawGmail = raw.gmail
     const legacyGmail = rawGmail && typeof rawGmail.email === 'string' && typeof rawGmail.password === 'string'
@@ -201,6 +284,7 @@ export async function loadSettings(): Promise<LoadedSettings> {
           ...(typeof rawGmail.credentialRef === 'string' ? { credentialRef: rawGmail.credentialRef } : {})
         }
       : null
+    const inferenceActuals = sanitizeInferenceActuals(raw.inferenceActuals)
     const settings: StoredSettings = {
       version: 2,
       cryptoWatchlist: sanitizeCryptoWatchlist(raw.cryptoWatchlist),
@@ -226,7 +310,8 @@ export async function loadSettings(): Promise<LoadedSettings> {
       },
       modelFarm: sanitizeModelFarmPrefs(raw.modelFarm),
       modelInstalls: sanitizeModelInstalls(raw.modelInstalls),
-      modelNotes: sanitizeModelNotes(raw.modelNotes)
+      modelNotes: sanitizeModelNotes(raw.modelNotes),
+      ...(Object.keys(inferenceActuals).length > 0 ? { inferenceActuals } : {})
     }
     return { settings, legacyGmail }
   } catch (cause) {

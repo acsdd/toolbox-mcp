@@ -90,7 +90,8 @@ in Credential Manager yourself.
   run it over the old version. Your settings and the stored credential stay.
 - **Portable executable** — replace the `.exe`, keep the `ModelFarm-data`
   folder next to it.
-- **MCP server** — in the checkout: `git pull`, `npm ci`, `npm run build`.
+- **MCP server** — pull both sibling repositories. Run `npm ci` in
+  `toolbox-widgets`, then in `toolbox-mcp` run `npm ci` and `npm run build`.
 
 ## Roll back
 
@@ -173,7 +174,9 @@ Windows setup including Ollama and AstrLink. In short:
 ```bash
 git clone https://github.com/acsdd/toolbox-widgets.git
 git clone https://github.com/acsdd/toolbox-mcp.git
-cd toolbox-mcp
+cd toolbox-widgets
+npm ci
+cd ../toolbox-mcp
 npm ci
 npm start          # MCP server on stdio + ops panel on 127.0.0.1:3851
 ```

@@ -66,7 +66,14 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir, homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { DEFAULT_MODEL_FARM_PREFS, NOTE_MAX_LENGTH, NOTE_REPO_MAX_LENGTH, cleanStaleTempFiles, configDir, loadCatalogCache, loadSettings, recordModelInstall, sanitizeModelFarmPrefs, sanitizeModelNotes, saveCatalogCache, saveSettings, type ModelFarmPrefs, type ModelInstallRecord, type StoredSettings } from './config.js'
+import { DEFAULT_MODEL_FARM_PREFS, NOTE_MAX_LENGTH, NOTE_REPO_MAX_LENGTH, cleanStaleTempFiles, configDir, loadCatalogCache, loadSettings, recordModelInstall, sanitizeInferenceActuals, sanitizeModelFarmPrefs, sanitizeModelNotes, saveCatalogCache, saveSettings, type ModelFarmPrefs, type ModelInstallRecord, type StoredSettings } from './config.js'
+import { createInferenceTracker, mergeActualRecord } from './inference/tracker.js'
+import { createOllamaProbe } from './inference/ollama-probe.js'
+import { createGenericProbe } from './inference/generic-probe.js'
+import { createProcessPort } from './inference/process-port.js'
+import type { InferenceTracker, } from './inference/tracker.js'
+import type { InferenceSettingsPort, RuntimeDiscoveryPort, ProbePort } from './inference/ports.js'
+import type { LifecyclePort } from './modelfarm/ports.js'
 import { createNativeCredentialStore, type CredentialStore } from './credentials.js'
 import {
   OllamaExitObservationError,
@@ -539,6 +546,8 @@ export function createServices(options: ServicesOptions = {}) {
           }
         }
       }
+      // Flush any in-progress inference sessions to disk before draining settings.
+      await inferenceTracker.close().catch(() => {})
       await settingsQueue
       await gmailMutationQueue
       errors.push(...runtimeInstallShutdownErrors, ...ollamaShutdownErrors)
@@ -639,6 +648,62 @@ export function createServices(options: ServicesOptions = {}) {
     signal: shutdownController.signal,
     ...(options.homeDir ? { homeDir: options.homeDir } : {})
   }
+
+  // --- inference tracker ---------------------------------------------------
+
+  const runtimeDiscovery: RuntimeDiscoveryPort = {
+    listRunning() {
+      if (!runtimeReport) return []
+      return runtimeReport.runtimes
+        .filter(r => r.running && r.baseUrl)
+        .map(r => ({ id: r.id, baseUrl: r.baseUrl!, pid: null }))
+    }
+  }
+
+  const inferenceSettingsPort: InferenceSettingsPort = {
+    getActuals() {
+      return sanitizeInferenceActuals(settings.current.inferenceActuals ?? {})
+    },
+    async saveActual(record) {
+      await commitSettings(draft => {
+        const actuals = sanitizeInferenceActuals(draft.inferenceActuals ?? {})
+        const key = `${record.repoId}@${record.runtimeId}`
+        const existing = actuals[key]
+        actuals[key] = existing ? mergeActualRecord(existing, record) : record
+        draft.inferenceActuals = sanitizeInferenceActuals(actuals)
+      })
+    }
+  }
+
+  const inferenceLifecycle: LifecyclePort = {
+    assertAccepting() { assertAccepting() },
+    isClosing() { return closing },
+    signal: shutdownController.signal,
+    invalidate() {},
+    abortDownloads() {},
+    rememberShutdownError(_cause) { /* no-op for inference tracker */ }
+  }
+
+  const ollamaProbe = createOllamaProbe(shutdownFetch as unknown as Parameters<typeof createOllamaProbe>[0])
+  const genericProbe = createGenericProbe(shutdownFetch as unknown as Parameters<typeof createGenericProbe>[0])
+  const combinedProbePort: ProbePort = {
+    async probe(runtimeId, baseUrl) {
+      return runtimeId === 'ollama'
+        ? ollamaProbe.probe(runtimeId, baseUrl)
+        : genericProbe.probe(runtimeId, baseUrl)
+    }
+  }
+
+  const inferenceTracker: InferenceTracker = createInferenceTracker({
+    probe: combinedProbePort,
+    process: createProcessPort(),
+    settings: inferenceSettingsPort,
+    runtimes: runtimeDiscovery,
+    lifecycle: inferenceLifecycle,
+    intervalMs: 5000
+  })
+
+  // -------------------------------------------------------------------------
 
   function init(): Promise<void> {
     if (closing) return Promise.reject(new Error('toolbox-mcp is shutting down'))
@@ -2364,7 +2429,8 @@ export function createServices(options: ServicesOptions = {}) {
     remoteToolMetadata,
     installedWidgets,
     exportWidgets: admit(exportWidgets),
-    importWidgets: admit(importWidgets)
+    importWidgets: admit(importWidgets),
+    inferenceTracker
   }
 }
 

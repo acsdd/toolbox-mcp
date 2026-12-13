@@ -7,7 +7,9 @@ MCP client that can launch a local stdio server. This guide connects one.
 
 - Install Model Farm with the **installer**. The portable build unpacks to a
   temporary folder on every run, so its path is not stable enough for a client.
-- A source checkout works too: Node.js 22+, `npm ci`, `npm run build`.
+- A source checkout works too: Node.js 22+ and the sibling
+  `toolbox-widgets` checkout. Install dependencies with `npm ci` in both
+  repositories, then run `npm run build` in `toolbox-mcp`.
 - No account and no API key. The server talks MCP over stdio on this machine.
 
 ## Copy the configuration

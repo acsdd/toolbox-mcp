@@ -57,7 +57,9 @@ const READ_ONLY_TOOLS = new Set([
   'toolbox_status', 'crypto_status', 'crypto_refresh', 'crypto_series', 'gmail_status', 'gmail_check',
   'system_stats', 'system_processes', 'llamafarm_status', 'llamafarm_catalog',
   'llamafarm_score', 'llamafarm_refresh', 'llamafarm_grade', 'llamafarm_search',
-  'llamafarm_quants', 'llamafarm_run_now', 'llamafarm_progress', 'llamafarm_notes', 'runtimes_detect',
+  'llamafarm_quants', 'llamafarm_run_now', 'llamafarm_progress', 'llamafarm_notes',
+  'llamafarm_inference_status', 'llamafarm_inference_actuals',
+  'runtimes_detect',
   'runtimes_models', 'gateway_status', 'gateway_requests', 'marketplace_list', 'remote_status',
   'widgets_export'
 ])
@@ -276,6 +278,20 @@ const TOOL_SPECS: Omit<ToolSpec, 'annotations'>[] = [
     shape: {
       repo: z.string().describe('Model repo id, e.g. "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF"'),
       note: z.string().optional().describe('Note text, at most 1000 characters; empty or omitted deletes the note')
+    }
+  },
+  {
+    name: 'llamafarm_inference_status',
+    group: 'llamafarm',
+    description: 'Get the live inference status for the currently active model: which model is running, its runtime, session duration, and real-time resource metrics (RAM, VRAM, tokens/sec, latency). Returns null for all metric fields when no model is active. Reads from cache — always responds within 500 ms.',
+    shape: {}
+  },
+  {
+    name: 'llamafarm_inference_actuals',
+    group: 'llamafarm',
+    description: 'Read persisted inference actual records: the peak RAM, peak VRAM, mean tokens/sec and mean latency measured while each model ran. Pass repo to filter by repository id prefix (case-insensitive). Returns all records when repo is omitted.',
+    shape: {
+      repo: z.string().optional().describe("HuggingFace repository id or prefix to filter records, e.g. 'bartowski/Llama'.")
     }
   },
 

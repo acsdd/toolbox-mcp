@@ -1,0 +1,449 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Define contracts and DTOs": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679156
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705685074
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705737835
+      }
+    ],
+    "2.1 Add optional `inferenceActuals` field to `StoredSettings` in `src/config.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679220
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705740484
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706300430
+      }
+    ],
+    "2.2 Implement `sanitizeInferenceActuals` in `src/config.ts` following the `sanitizeModelNotes` pattern": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679269
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705743159
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706296194
+      }
+    ],
+    "3.1 Create `src/inference/ports.ts` with `ProbePort`, `ProcessPort`, `InferenceSettingsPort`, `RuntimeDiscoveryPort`, `InferenceTrackerPorts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679316
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705745262
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706293768
+      }
+    ],
+    "4.1 Create `src/inference/tracker.ts` with `createInferenceTracker` factory and `InferenceTracker` interface": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679371
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706354844
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706442375
+      }
+    ],
+    "5.1 Extend `src/inference/tracker.ts` with metric accumulation logic": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679429
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706447834
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706785459
+      }
+    ],
+    "6.1 Implement `mergeActualRecord` helper in `src/inference/tracker.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679466
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706792095
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706835656
+      }
+    ],
+    "6.2 Implement `queryActuals` on `InferenceTracker`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679507
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706794272
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706837827
+      }
+    ],
+    "6.3 Implement `annotateScore` on `InferenceTracker`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679553
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706796483
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706839896
+      }
+    ],
+    "7.1 Create `src/inference/ollama-probe.ts` implementing `ProbePort`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679592
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705747334
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706298260
+      }
+    ],
+    "8.1 Create `src/inference/generic-probe.ts` implementing `ProbePort` for LM Studio and other runtimes": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679637
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705749389
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706302868
+      }
+    ],
+    "8.2 Create `src/inference/process-port.ts` implementing `ProcessPort`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679681
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706306944
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706350693
+      }
+    ],
+    "9. Checkpoint — core domain logic complete": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679722
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706844777
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708287201
+      }
+    ],
+    "10.1 Instantiate `createInferenceTracker` inside `src/services.ts` with real ports": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679779
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708290163
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708692393
+      }
+    ],
+    "10.2 Add `inferenceActuals` to the `commitSettings` mutation path in `src/services.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679826
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708292985
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708694607
+      }
+    ],
+    "11.1 Register `llamafarm_inference_status` in `src/catalog.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679876
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708697054
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708775045
+      }
+    ],
+    "11.2 Register `llamafarm_inference_actuals` in `src/catalog.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679923
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708699197
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708777771
+      }
+    ],
+    "11.3 Add dispatch handlers for both tools in `src/index.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705679971
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708786616
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796709961104
+      }
+    ],
+    "12.1 Add `GET /api/inference/status` route in `src/panel.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705680022
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708701347
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708779957
+      }
+    ],
+    "12.2 Add `GET /api/inference/actuals` route in `src/panel.ts`": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705680068
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708703645
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708782254
+      }
+    ],
+    "13. Checkpoint — integration complete": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705680117
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796709965545
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796710267993
+      }
+    ],
+    "17. Final checkpoint — all tests pass": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796705680167
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796710272890
+      },
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796710300784
+      }
+    ],
+    "3. Define port interfaces": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706293832
+      }
+    ],
+    "7. Implement Ollama probe adapter": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706298308
+      }
+    ],
+    "2. Extend settings schema": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706300505
+      }
+    ],
+    "8. Implement generic probe and process adapters": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706350738
+      }
+    ],
+    "4. Implement domain service — session management": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706443606
+      }
+    ],
+    "5. Implement domain service — metric accumulation": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706787786
+      }
+    ],
+    "6. Implement domain service — annotation and query": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796706840419
+      }
+    ],
+    "10. Wire into createServices": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708694663
+      }
+    ],
+    "12. Add panel API routes": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796708782315
+      }
+    ],
+    "11. Register MCP tools": [
+      {
+        "executionId": "2694b60d-8339-431e-8b01-5f17678043bb",
+        "chatSessionId": "sess_a49b2ce5-759b-490d-8436-00a52cecba7e",
+        "timestamp": 1796709961173
+      }
+    ]
+  }
+}
