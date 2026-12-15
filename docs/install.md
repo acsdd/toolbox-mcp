@@ -167,9 +167,7 @@ It performs the same handshake a client performs and prints the tool count.
 
 ### From a source checkout
 
-The MCP server also runs from a source checkout — see
-[Set up Toolbox MCP with AstrLink](astrlink-setup.md) for the complete
-Windows setup including Ollama and AstrLink. In short:
+The MCP server also runs from a source checkout. In short:
 
 ```bash
 git clone https://github.com/acsdd/toolbox-widgets.git

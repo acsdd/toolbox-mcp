@@ -77,7 +77,7 @@ console.log(`INSTALL_OK=${install.ok === true}`)
 show('INSTALL_REFERENCE', install.reference)
 show('INSTALL_MESSAGE', install.message)
 show('INSTALL_STEPS', install.steps)
-show('INSTALL_ASTRLINK', install.astrlink)
+show('INSTALL_JMB', install.jmb)
 
 const progress = await call('llamafarm_progress', {})
 show('PROGRESS', (progress.downloads ?? []).map((entry) => `${entry.repo}:${entry.status}`))

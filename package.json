@@ -17,8 +17,7 @@
     "model-context-protocol",
     "toolbox",
     "ollama",
-    "marketplace",
-    "astrlink"
+    "marketplace"
   ],
   "private": true,
   "type": "module",

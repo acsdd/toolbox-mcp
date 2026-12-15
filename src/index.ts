@@ -48,10 +48,7 @@ const services = shutdown.own(createServices({
  *
  * Services report soft failures inside the payload (`ok: false`, or a
  * non-empty `error`), so the payload is wrapped with `isError` to keep a
- * client from reading an error message as if it were a result. Gateway
- * payloads carry an `availability` state instead — a stopped or missing
- * gateway is a state, not a tool failure — so those only count as a failure
- * when the observer itself broke.
+ * client from reading an error message as if it were a result.
  */
 function isFailure(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false
@@ -59,7 +56,6 @@ function isFailure(value: unknown): boolean {
   if (record.ok === false) return true
   const error = record.error
   if (typeof error !== 'string' || error === '') return false
-  if (typeof record.availability === 'string') return record.availability === 'error'
   return true
 }
 
@@ -176,17 +172,6 @@ const handlers: Record<string, ToolHandler> = {
         repo: typeof args.repo === 'string' ? args.repo : '',
         ...(typeof args.quant === 'string' ? { quant: args.quant } : {}),
         ...(typeof args.runtime === 'string' ? { runtime: args.runtime } : {})
-      })
-    ),
-
-  // astrlink gateway: read-only observability
-  gateway_status: async (args) => json(await services.gatewayStatus(args.refresh === true)),
-  gateway_requests: async (args) =>
-    json(
-      await services.gatewayRequests({
-        ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
-        ...(typeof args.status === 'string' ? { status: args.status } : {}),
-        ...(typeof args.serviceId === 'string' ? { serviceId: args.serviceId } : {})
       })
     ),
 

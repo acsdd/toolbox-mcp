@@ -260,14 +260,14 @@ describe('llamafarm install', () => {
     assert.ok(result.modelName)
     assert.deepEqual(pulled, ['hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M'])
     assert.ok(result.steps.some((step) => step.includes('ollama pull')))
-    assert.deepEqual(result.astrlink, {
+    assert.deepEqual(result.jmb, {
       baseUrl: 'http://127.0.0.1:11434/v1',
       model: 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M',
       capability: 'openai.chat'
     })
   })
 
-  it('uses the requested quantization in the AstrLink model setting', async () => {
+  it('uses the requested quantization in the JMB model setting', async () => {
     const services = createServices({
       fetchImpl: farmFetch(),
       execFileImpl: ollamaExec,
@@ -279,7 +279,7 @@ describe('llamafarm install', () => {
       repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF',
       quant: 'Q8_0'
     })
-    assert.equal(result.astrlink?.model, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q8_0')
+    assert.equal(result.jmb?.model, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q8_0')
   })
 
   it('reports a missing Ollama runtime instead of failing hard', async () => {
@@ -295,7 +295,7 @@ describe('llamafarm install', () => {
     await services.init()
     const result = await services.llamafarmInstall({ repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF' })
     assert.equal(result.ok, false)
-    assert.equal(result.astrlink, null, 'failed installs must not offer gateway setup')
+    assert.equal(result.jmb, null, 'failed installs must not offer gateway setup')
     assert.equal(result.reason, 'ollama-missing')
     assert.match(result.message, /Ollama is not installed/)
     assert.equal(result.reference, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M')
@@ -306,7 +306,7 @@ describe('llamafarm install', () => {
     await services.init()
     const result = await services.llamafarmInstall({ repo: 'acme/no-such-model' })
     assert.equal(result.ok, false)
-    assert.equal(result.astrlink, null, 'failed installs must not offer gateway setup')
+    assert.equal(result.jmb, null, 'failed installs must not offer gateway setup')
     assert.equal(result.reason, 'not-found')
     assert.match(result.message, /404/)
   })
@@ -316,7 +316,7 @@ describe('llamafarm install', () => {
     await services.init()
     const result = await services.llamafarmInstall({ repo: 'openai-community/gpt2' })
     assert.equal(result.ok, false)
-    assert.equal(result.astrlink, null, 'failed installs must not offer gateway setup')
+    assert.equal(result.jmb, null, 'failed installs must not offer gateway setup')
     assert.equal(result.reason, 'failed')
     assert.match(result.message, /GGUF/)
   })
@@ -331,7 +331,7 @@ describe('llamafarm install', () => {
     await services.init()
     const result = await services.llamafarmInstall({ repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF' })
     assert.equal(result.ok, false)
-    assert.equal(result.astrlink, null, 'failed installs must not offer gateway setup')
+    assert.equal(result.jmb, null, 'failed installs must not offer gateway setup')
     assert.equal(result.reason, 'failed')
     assert.equal(result.output, 'pull failed')
   })
@@ -357,7 +357,7 @@ describe('llamafarm install', () => {
     assert.equal(created[0]?.[0], 'create')
     assert.equal(created[0]?.[1], result.modelName)
     assert.equal(created[0]?.[2], '--file')
-    assert.deepEqual(result.astrlink, {
+    assert.deepEqual(result.jmb, {
       baseUrl: 'http://127.0.0.1:11434/v1',
       model: 'qwen2.5-coder-7b-instruct',
       capability: 'openai.chat'
@@ -377,10 +377,10 @@ describe('llamafarm install', () => {
       repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF',
       offload: 0
     })
-    assert.equal(result.astrlink?.model, 'qwen2.5-coder-7b-instruct')
+    assert.equal(result.jmb?.model, 'qwen2.5-coder-7b-instruct')
   })
 
-  it('does not offer AstrLink setup when creating the split model fails', async () => {
+  it('does not offer JMB setup when creating the split model fails', async () => {
     const services = createServices({
       fetchImpl: farmFetch(),
       execFileImpl: ollamaExec,
@@ -392,7 +392,7 @@ describe('llamafarm install', () => {
       offload: 20
     })
     assert.equal(result.ok, false)
-    assert.equal(result.astrlink, null)
+    assert.equal(result.jmb, null)
   })
 
   it('installs the repository default when Ollama cannot tag the quantization', async () => {
@@ -437,7 +437,7 @@ describe('llamafarm install', () => {
     })
     assert.equal(result.ok, true)
     assert.equal(result.reference, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:latest')
-    assert.equal(result.astrlink?.model, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:latest')
+    assert.equal(result.jmb?.model, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:latest')
     assert.match(result.message, /repository default/i)
   })
 
@@ -539,11 +539,11 @@ describe('panel', () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF' })
         })
-      ).json() as { ok: boolean; reference: string; reason: string; astrlink: unknown }
+      ).json() as { ok: boolean; reference: string; reason: string; jmb: unknown }
       assert.equal(install.ok, true)
       assert.equal(install.reason, 'installed')
       assert.equal(install.reference, 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M')
-      assert.deepEqual(install.astrlink, {
+      assert.deepEqual(install.jmb, {
         baseUrl: 'http://127.0.0.1:11434/v1',
         model: 'hf.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M',
         capability: 'openai.chat'
@@ -605,7 +605,7 @@ describe('Model Farm setup panel', () => {
     ok: true, repo, reference: 'hf.co/Qwen/Model-GGUF:Q4_K_M', modelName: 'model',
     reason: 'installed', message: 'ready', output: 'success',
     steps: ['ollama run hf.co/Qwen/Model-GGUF:Q4_K_M'],
-    astrlink: {
+    jmb: {
       baseUrl: 'http://127.0.0.1:11434/v1',
       model: 'hf.co/Qwen/Model-GGUF:Q4_K_M',
       capability: 'openai.chat'
@@ -652,7 +652,7 @@ describe('Model Farm setup panel', () => {
       if (!elements.has(id)) elements.set(id, element(id))
       return elements.get(id)!
     }
-    const client = runInNewContext(script + '\n;({ mf, rt, show, mfLoad, mfSearch, mfInstall, mfRemove, mfRunNow, mfQuants, mfPickQuant, mfSaveNote: typeof mfSaveNote === "function" ? mfSaveNote : null, mfSetTaskFilter, mfScrollColumns, termStart: termStart, copy: function(id) { return mfCopyAstrlink(id) }, setResult: function(value) { lastResult = value; renderGroups(value) } })', {
+    const client = runInNewContext(script + '\n;({ mf, rt, show, mfLoad, mfSearch, mfInstall, mfRemove, mfRunNow, mfQuants, mfPickQuant, mfSaveNote: typeof mfSaveNote === "function" ? mfSaveNote : null, mfSetTaskFilter, mfScrollColumns, termStart: termStart, copy: function(id) { return mfCopyJmb(id) }, setResult: function(value) { lastResult = value; renderGroups(value) } })', {
       document: {
         getElementById: get, createElement: element,
         querySelector: get,
@@ -976,7 +976,7 @@ describe('Model Farm setup panel', () => {
     reply = () => new Promise<Response>((resolve) => { finish = resolve })
     const pending = client.mfInstall(repo)
     assert.doesNotMatch(markup(), /Copy setup|openai\.chat/)
-    finish(Response.json({ ...installed, ok: false, reason: 'failed', message: 'pull failed', astrlink: null }))
+    finish(Response.json({ ...installed, ok: false, reason: 'failed', message: 'pull failed', jmb: null }))
     await pending
     assert.match(markup(), /pull failed/)
     assert.doesNotMatch(markup(), /Copy setup|openai\.chat/)
@@ -1025,7 +1025,7 @@ describe('Model Farm setup panel', () => {
     const model = '<img src=x onerror="alert(1)">'
     let copied = ''
     const { client, markup } = await clientFor(
-      async () => Response.json({ ...installed, astrlink: { ...installed.astrlink, model } }),
+      async () => Response.json({ ...installed, jmb: { ...installed.jmb, model } }),
       async (text) => { copied = text }
     )
     await client.mfInstall(repo)

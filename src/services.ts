@@ -6,8 +6,6 @@ import {
   createResourceMonitor,
   detectMachine,
   fetchCatalog,
-  fetchGatewayRequests,
-  fetchGatewayStatus,
   fetchGmailInbox,
   fetchMarkets,
   fetchModelById,
@@ -44,8 +42,6 @@ import {
   type ExecFileLike,
   type FetchLike,
   type FitScenario,
-  type GatewayRequestsResult,
-  type GatewayStatus,
   type GgufQuant,
   type GmailCheckResult,
   type MachineGrade,
@@ -145,7 +141,6 @@ const SERIES_TTL_MS = 30 * 60 * 1000
 const CATALOG_TTL_MS = 6 * 60 * 60 * 1000
 const CATALOG_PER_TASK = 24
 const REGISTRY_TTL_MS = 5 * 60 * 1000
-const GATEWAY_TTL_MS = 30 * 1000
 const RUNTIME_TTL_MS = 20 * 1000
 const DOWNLOAD_HISTORY_LIMIT = 20
 
@@ -156,8 +151,6 @@ interface ServicesOptions {
   /** Gmail inbox operation, injectable so credential flows are tested offline. */
   gmailInboxImpl?: (email: string, password: string) => Promise<GmailCheckResult>
   execFileImpl?: ExecFileLike
-  /** Path to the read-only astrlink CLI; defaults to the AstrLink install. */
-  gatewayCliPath?: string
   /** Pulls a model into the local Ollama runtime (injectable for tests). */
   pullModel?: (reference: string) => Promise<PullResult>
   /** Runs an arbitrary Ollama subcommand (injectable for tests). */
@@ -352,7 +345,7 @@ export interface LlamafarmInstallResult {
   /** Where the weights landed, for runtimes that take a file. */
   file: { path: string; bytes: number } | null
   /** Manual setup for the local runtime; present only after success. */
-  astrlink: { baseUrl: string; model: string; capability: 'openai.chat' } | null
+  jmb: { baseUrl: string; model: string; capability: 'openai.chat' } | null
 }
 
 export interface MarketplaceListedModule extends MarketplaceModule {
@@ -612,7 +605,6 @@ export function createServices(options: ServicesOptions = {}) {
   let registry: { modules: MarketplaceModule[]; updated: string; fetchedAt: number } | null = null
   let registryError: string | null = null
   let registryOperation: Promise<void> | null = null
-  let gateway: { status: GatewayStatus; fetchedAt: number } | null = null
   let runtimeReport: RuntimeReport | null = null
   let runtimeDetectionVersion = 0
   /** Folder downloads tracked for the progress surface (point 4). */
@@ -1445,7 +1437,7 @@ export function createServices(options: ServicesOptions = {}) {
       steps: [],
       runtime: { id: runtimeId, label: descriptor?.label ?? runtimeId, baseUrl: null },
       file: null,
-      astrlink: null,
+      jmb: null,
       ...extra
     })
     if (!repo) {
@@ -1607,7 +1599,7 @@ export function createServices(options: ServicesOptions = {}) {
         : [`ollama pull ${effectiveReference}`, `ollama run ${effectiveReference}`],
       runtime: { id: descriptor.id, label: descriptor.label, baseUrl: 'http://127.0.0.1:11434' },
       file: null,
-      astrlink: {
+      jmb: {
         baseUrl: 'http://127.0.0.1:11434/v1',
         model: split ? plan.modelName : effectiveReference,
         capability: 'openai.chat'
@@ -1637,7 +1629,7 @@ export function createServices(options: ServicesOptions = {}) {
       steps: [],
       runtime: { id: descriptor.id, label: descriptor.label, baseUrl: null },
       file: null,
-      astrlink: null,
+      jmb: null,
       ...extra
     })
 
@@ -1756,7 +1748,7 @@ export function createServices(options: ServicesOptions = {}) {
       steps,
       runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
       file: { path: downloaded.path, bytes: downloaded.bytes },
-      astrlink: openaiBase
+      jmb: openaiBase
         ? { baseUrl: openaiBase, model: modelName, capability: 'openai.chat' }
         : null
     })
@@ -1888,7 +1880,7 @@ export function createServices(options: ServicesOptions = {}) {
         steps: [`Call llamafarm_install with repo "${repo}"${input.quant ? ` and quant "${input.quant}"` : ''}.`],
         runtime: { id: descriptor.id, label: descriptor.label, baseUrl: null },
         file: null,
-        astrlink: null
+        jmb: null
       }
     }
     let model: CatalogModel | null = catalog?.models.find((entry) => entry.id.toLowerCase() === repo.toLowerCase()) ?? null
@@ -1913,37 +1905,6 @@ export function createServices(options: ServicesOptions = {}) {
       hfUrl: `https://huggingface.co/${repo}`
     }
     return installIntoRuntime(descriptor, model, input.quant ?? null)
-  }
-
-
-  // --- astrlink gateway: read-only observability -----------------------------
-
-  /**
-   * The local AstrLink gateway report, cached briefly because the panel polls
-   * it. Reads go through the gateway's own observer CLI: no setting can be
-   * changed from here, and no request bodies are ever fetched.
-   */
-  async function gatewayStatus(forceRefresh = false): Promise<GatewayStatus> {
-    if (!forceRefresh && gateway && Date.now() - gateway.fetchedAt < GATEWAY_TTL_MS) {
-      return gateway.status
-    }
-    const status = await fetchGatewayStatus({
-      execFileImpl: options.execFileImpl,
-      ...(options.gatewayCliPath ? { cliPath: options.gatewayCliPath } : {})
-    })
-    gateway = { status, fetchedAt: Date.now() }
-    return status
-  }
-
-  /** Recent gateway request records (metadata only) with a spend summary. */
-  async function gatewayRequests(
-    input: { limit?: number; status?: string; serviceId?: string } = {}
-  ): Promise<GatewayRequestsResult> {
-    return fetchGatewayRequests({
-      ...input,
-      execFileImpl: options.execFileImpl,
-      ...(options.gatewayCliPath ? { cliPath: options.gatewayCliPath } : {})
-    })
   }
 
   // --- marketplace: live registry + installs --------------------------------
@@ -2418,8 +2379,6 @@ export function createServices(options: ServicesOptions = {}) {
     runtimesUse: admit(runtimesUse),
     runtimesModels: admit(runtimesModels),
     runtimesDownload: admit(runtimesDownload),
-    gatewayStatus: admit(gatewayStatus),
-    gatewayRequests: admit(gatewayRequests),
     marketplaceList: admit(marketplaceList),
     marketplaceInstall: admit(marketplaceInstall),
     marketplaceUninstall: admit(marketplaceUninstall),

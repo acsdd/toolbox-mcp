@@ -304,7 +304,7 @@ export interface LlamafarmInstallResult {
   steps: string[]
   runtime: { id: string; label: string; baseUrl: string | null }
   file: { path: string; bytes: number } | null
-  astrlink: { baseUrl: string; model: string; capability: 'openai.chat' } | null
+  jmb: { baseUrl: string; model: string; capability: 'openai.chat' } | null
 }
 
 export interface ModelFarmMigrationResult {

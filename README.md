@@ -75,26 +75,22 @@ Part of the Toolbox family:
 | `runtimes_detect` / `runtimes_install` / `runtimes_use` / `runtimes_models` / `runtimes_download` | Local model runtimes: find Ollama, LM Studio, llama.cpp, Jan, GPT4All, KoboldCpp, LocalAI, vLLM, llamafile and text-generation-webui, install Ollama, and choose which one the Model Farm installs into |
 | `marketplace_list` / `marketplace_install` / `marketplace_uninstall` | Live module marketplace (public registry, installs via the bundle validator) |
 | `remote_status` | Connected remote MCP servers and their tool counts |
-| `gateway_status` / `gateway_requests` | Local AstrLink gateway: providers and subscription health, routing posture, capture/privacy settings, alerts, and recent call metadata (read-only, cached 30s) |
 | `widgets_export` / `widgets_import` | Portable widget bundles (same format as Toolbox and the NAS app) |
 
 ## Ops panel
 
 `http://127.0.0.1:3851` (override with `TOOLBOX_MCP_PORT`), localhost only.
 
-The AstrLink Gateway section requires the AstrLink desktop and its agent tools
-for this host. Install AstrLink, add local Ollama as a provider using the
-[provider setup guide](https://docs.astrsk.ai/en/How-to-connect-providers),
-then install the **AstrLink Gateway** feature from Marketplace. Model Farm
-installs can also show the provider settings needed to connect each Ollama
-model to AstrLink.
+JMB is the local OpenAI-compatible gateway on this machine. Model Farm
+installs can also show the provider settings needed to connect each installed
+model to JMB.
 
 - **Overview** — the server's front page. A hero card states the identity of the
   running server (version, transport, panel URL, repo link), four stat tiles
   count the MCP tools, the recorded tool calls and the failures, and the
   **MCP tool surface** lists every tool the server exposes — grouped by
   feature (Crypto watch, Gmail announcer, Resource monitor, Model Farm,
-  Local runtimes, AstrLink gateway, Marketplace, Remote servers, Widget bundles),
+  Local runtimes, Marketplace, Remote servers, Widget bundles),
   searchable
   by name or purpose and filterable by group, with each tool's parameter
   schema shown as chips. A **Live activity** feed on the right lists the tool
@@ -104,10 +100,9 @@ model to AstrLink.
   below as real UI: a price table, a mail list, resource meters and a widget
   bundle summary. The whole page is served by the server itself — nothing is
   fetched from the network. Every section has an address (`#models`,
-  `#terminal`, `#marketplace`, `#gateway`, `#settings`): a link opens that
-  section directly, and the address bar follows the rail. An address for a
-  section that is not available — the gateway before its widget is installed —
-  falls back to Overview and is rewritten to match.
+  `#terminal`, `#marketplace`, `#settings`): a link opens that
+  section directly, and the address bar follows the rail. An address that
+  names no section falls back to Overview and is rewritten to match.
 - **Model Farm** — top HuggingFace models per skill (Text Generation, Text to Image,
   Text to Speech, …) as columns, color-marked against this machine:
   green = runs now, yellow = runs if you free resources, red = doesn't fit.
@@ -140,19 +135,18 @@ model to AstrLink.
   the `vllm-gguf-plugin` package and receives the Hub repository as its
   `--tokenizer`. If the runtime is missing, the action says so and prints the
   exact command to run.
-  Successful installs show **Use in AstrLink** with a **Copy setup** button:
+  Successful installs show **Use in JMB** with a **Copy setup** button:
   OpenAI-compatible provider, the address of the runtime that received the
   model (Ollama: `http://127.0.0.1:11434/v1`), the installed model and
   `openai.chat`. Plain pulls use the full quantized `hf.co` reference;
   GPU-split installs use the created local model name. The install line keeps
   the service's explanation — including a quantization fallback note or the
   model folder a file-based runtime received — and appends the command to run
-  next. Follow AstrLink's [provider connection guide](https://docs.astrsk.ai/en/How-to-connect-providers)
-  for adding the service, or see the [AstrLink project](https://github.com/Calcium-Ion/AstrLink).
+  next. Add them to JMB as an OpenAI-compatible service.
   Adjust the address if the server runs elsewhere. These are manual service settings,
   not an import file: no credentials are included and nothing is configured in
-  AstrLink automatically. Failed installs offer no setup. The same success-only
-  settings are returned in the `astrlink` field of `llamafarm_install`.
+  JMB automatically. Failed installs offer no setup. The same success-only
+  settings are returned in the `jmb` field of `llamafarm_install`.
   A **Recently installed** strip above the list remembers successful installs
   (model, runtime by name, how long ago); clicking a chip searches that repo
   again. Installs started elsewhere — through an MCP tool while the panel is
@@ -206,17 +200,6 @@ model to AstrLink.
   DNS answer for the host must be a public address.
   Remote modules are opt-in and badged: their tool arguments leave this
   machine. Installed remotes reconnect automatically on startup.
-- **Gateway** — read-only observability for the local AstrLink API gateway:
-  provider and subscription health, routing strategy and identity enforcement,
-  capture/privacy posture, the alerts that follow, and a filterable page of
-  recent calls with token and latency totals. It runs the gateway's own observer
-  CLI, so it never changes a setting and never reads a prompt or response body.
-  The section appears once the `astrlink-gateway` module is installed from the
-  Marketplace; if the gateway is stopped, not installed or unreachable, it says
-  which instead of failing. For a local development build, the new module will
-  not appear in the live Marketplace until `toolbox-widgets/registry.json` is
-  published to that repository's default branch; rebuilding this server alone
-  does not publish the registry.
 - **Settings** — edit the preferences the panel stores in
   `~/.toolbox-mcp/settings.json`: the crypto watchlist, the disk the resource
   monitor reports on, whether the process list is shown, and the local runtime
@@ -233,9 +216,6 @@ model to AstrLink.
 ## Run
 
 Requires Node.js 22+. The sibling `toolbox-widgets` repo must be checked out next to this one.
-
-For the complete Windows setup—including Ollama, AstrLink and MCP client
-configuration—see [Set up Toolbox MCP with AstrLink](docs/astrlink-setup.md).
 
 Just want the app and not the server? The Model Farm installer needs no
 Node.js and no administrator rights — see

@@ -14,7 +14,6 @@ export type ToolGroupId =
   | 'system'
   | 'llamafarm'
   | 'runtimes'
-  | 'gateway'
   | 'marketplace'
   | 'remote'
   | 'widgets'
@@ -32,7 +31,6 @@ export const TOOL_GROUPS: ToolGroupMeta[] = [
   { id: 'system', label: 'Resource monitor', icon: '▤', hint: 'CPU, memory, disk and processes' },
   { id: 'llamafarm', label: 'Model Farm', icon: '⌁', hint: 'Local model catalog, fit scoring and Ollama installs' },
   { id: 'runtimes', label: 'Local runtimes', icon: '⌸', hint: 'Find, install and use Ollama, LM Studio, llama.cpp and friends' },
-  { id: 'gateway', label: 'AstrLink gateway', icon: '⇄', hint: 'Read-only gateway observability' },
   { id: 'marketplace', label: 'Marketplace', icon: '▦', hint: 'Shared Toolbox modules from the public registry' },
   { id: 'remote', label: 'Remote servers', icon: '⇢', hint: 'Connected remote MCP servers' },
   { id: 'widgets', label: 'Widget bundles', icon: '⬓', hint: 'Portable widget setup, exported and imported' }
@@ -60,7 +58,7 @@ const READ_ONLY_TOOLS = new Set([
   'llamafarm_quants', 'llamafarm_run_now', 'llamafarm_progress', 'llamafarm_notes',
   'llamafarm_inference_status', 'llamafarm_inference_actuals',
   'runtimes_detect',
-  'runtimes_models', 'gateway_status', 'gateway_requests', 'marketplace_list', 'remote_status',
+  'runtimes_models', 'marketplace_list', 'remote_status',
   'widgets_export'
 ])
 const DESTRUCTIVE_TOOLS = new Set([
@@ -75,7 +73,7 @@ const OPEN_WORLD_TOOLS = new Set([
   'llamafarm_status', 'llamafarm_catalog', 'llamafarm_score', 'llamafarm_refresh', 'llamafarm_grade',
   'llamafarm_install', 'llamafarm_search', 'llamafarm_quants', 'llamafarm_remove', 'llamafarm_cancel',
   'llamafarm_run_now', 'runtimes_detect', 'runtimes_install', 'runtimes_models',
-  'runtimes_download', 'gateway_status', 'gateway_requests', 'marketplace_list',
+  'runtimes_download', 'marketplace_list',
   'marketplace_install', 'marketplace_uninstall', 'remote_status'
 ])
 
@@ -328,24 +326,6 @@ const TOOL_SPECS: Omit<ToolSpec, 'annotations'>[] = [
       repo: z.string().describe('HuggingFace repo id, e.g. "bartowski/Llama-3.2-3B-Instruct-GGUF"'),
       quant: z.string().optional().describe('Quantization tag, e.g. "Q4_K_M"'),
       runtime: z.string().optional().describe('Runtime id; defaults to the active one')
-    }
-  },
-
-  // --- astrlink gateway: read-only observability -----------------------------
-  {
-    name: 'gateway_status',
-    group: 'gateway',
-    description: 'Local AstrLink gateway health: providers and subscription state, routing posture, capture/privacy settings and the alerts that follow. Read-only metadata, cached 30s.',
-    shape: { refresh: z.boolean().optional().describe('Ignore the cache and re-read the gateway') }
-  },
-  {
-    name: 'gateway_requests',
-    group: 'gateway',
-    description: 'Recent AstrLink request records — model, provider, status, latency and token counts. Metadata only: no prompt or response bodies.',
-    shape: {
-      limit: z.number().optional().describe('1-200 records (default 25)'),
-      status: z.string().optional().describe('Filter by status, e.g. "failed"'),
-      serviceId: z.string().optional().describe('Filter by upstream service id from gateway_status')
     }
   },
 

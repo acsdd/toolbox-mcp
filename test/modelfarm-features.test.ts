@@ -143,7 +143,7 @@ describe('model farm: disk guard (point 2)', () => {
     assert.equal(result.ok, false)
     assert.equal(result.reason, 'insufficient-disk')
     assert.match(result.message, /disk/i)
-    assert.equal(result.astrlink, null)
+    assert.equal(result.jmb, null)
   })
 
   it('refuses a folder download that would overshoot free disk', async () => {
@@ -229,7 +229,7 @@ describe('model farm: safe file selection', () => {
       await services.init()
       const result = await services.llamafarmInstall({ repo: QWEN.id, runtime: 'lmstudio', quant })
       assert.equal(result.ok, false)
-      assert.equal(result.astrlink, null)
+      assert.equal(result.jmb, null)
       assert.match(result.message, quant === 'Q2_K' ? /not available/i : /split GGUF.*not supported/i)
       assert.equal(downloads, 0)
       assert.deepEqual((await services.llamafarmProgress()).downloads, [])
@@ -261,7 +261,7 @@ describe('model farm: destination disk guard', () => {
         free = 0
         const blocked = await services.llamafarmInstall({ repo: QWEN.id, runtime })
         assert.equal(blocked.reason, 'insufficient-disk')
-        assert.equal(blocked.astrlink, null)
+        assert.equal(blocked.jmb, null)
         assert.equal(transfers, 1, 'no second transfer after the drive fills')
         const expected = runtime === 'ollama' ? join(home, 'custom-ollama-models') : join(home, '.lmstudio', 'models', 'Qwen', 'Qwen2.5-Coder-7B-Instruct-GGUF')
         assert.deepEqual(paths, [resolve(expected), resolve(expected)])
@@ -663,7 +663,7 @@ describe('model farm: download progress (point 4)', () => {
         const result = await services.llamafarmInstall({ repo: QWEN.id, runtime: 'ollama', offload })
         assert.equal(result.ok, false)
         assert.equal(result.reason, 'failed')
-        assert.equal(result.astrlink, null)
+        assert.equal(result.jmb, null)
         assert.match(result.message, /Ollama disconnected/)
         const { downloads } = await services.llamafarmProgress()
         assert.equal(downloads.length, 1)

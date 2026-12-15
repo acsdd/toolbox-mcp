@@ -492,7 +492,7 @@ describe('Model Farm service', () => {
       steps: [],
       runtime: { id: 'ollama', label: 'Ollama', baseUrl: 'http://127.0.0.1:11434' },
       file: null,
-      astrlink: null
+      jmb: null
     }
     await fake.ports.settings.recordInstall(install)
     const history = service.modelFarmInstallHistory()
@@ -578,7 +578,7 @@ describe('Model Farm service', () => {
     assert.match(fake.calls.pull[0] ?? '', /:Q8_0$/)
     assert.equal(result.reference, effective)
     assert.equal(fake.calls.recordedInstalls[0]?.reference, effective)
-    assert.equal(result.astrlink?.model, effective)
+    assert.equal(result.jmb?.model, effective)
   })
 
   it('returns live search and grade provider errors as domain errors', async () => {
@@ -601,7 +601,7 @@ describe('Model Farm service', () => {
     assert.equal(result.ok, true)
     assert.equal(result.reason, 'installed')
     assert.equal(result.modelName, 'alpha')
-    assert.equal(result.astrlink?.capability, 'openai.chat')
+    assert.equal(result.jmb?.capability, 'openai.chat')
     assert.deepEqual(fake.calls.run[0], ['create', 'alpha', '--file', '/tmp/Modelfile'])
     assert.equal(fake.calls.modelfileCleanup, 1)
     assert.equal(fake.calls.recordedInstalls.length, 1)
@@ -661,7 +661,7 @@ describe('Model Farm service', () => {
     assert.equal(result.reason, 'installed')
     assert.ok(result.file)
     assert.equal(result.runtime.baseUrl, null)
-    assert.equal(result.astrlink, null)
+    assert.equal(result.jmb, null)
     assert.match(result.message, /installed.*could not start/i)
     assert.equal(fake.calls.startServer, 1)
     assert.equal(fake.calls.recordedInstalls.length, 1)

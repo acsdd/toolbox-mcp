@@ -369,7 +369,7 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       steps: extra.steps ?? [],
       runtime: { id: runtimeId, label: descriptor?.label ?? runtimeId, baseUrl: runtimeBaseUrl(runtimeId) },
       file: extra.file ?? null,
-      astrlink: null,
+      jmb: null,
       ...extra
     }
   }
@@ -648,7 +648,7 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       steps,
       runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
       file: null,
-      astrlink: provider ? { baseUrl: provider, model: reference, capability: 'openai.chat' } : null
+      jmb: provider ? { baseUrl: provider, model: reference, capability: 'openai.chat' } : null
     }
     await recordInstallHistory(result)
     return result
@@ -736,7 +736,7 @@ export function createModelFarmService(ports: ModelFarmPorts, options: ModelFarm
       steps,
       runtime: { id: descriptor.id, label: descriptor.label, baseUrl },
       file: { path: downloaded.path, bytes: downloaded.bytes },
-      astrlink: provider ? { baseUrl: provider, model: modelName, capability: 'openai.chat' } : null
+      jmb: provider ? { baseUrl: provider, model: modelName, capability: 'openai.chat' } : null
     }
     await recordInstallHistory(result)
     return result

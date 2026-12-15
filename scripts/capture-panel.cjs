@@ -4,7 +4,7 @@
  *   electron scripts/capture-panel.cjs [app-directory-or-app.asar]
  *
  * The nav is the app's primary menu — Overview, Model Farm, Terminal,
- * Marketplace, Gateway, Settings — so it has to sit in the first column,
+ * Marketplace, Settings — so it has to sit in the first column,
  * on the left of the stage, with the active item's accent on the inner
  * edge. A narrow window hides the rail and gives the stage the full width.
  *

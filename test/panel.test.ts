@@ -947,13 +947,12 @@ describe('panel model farm feature UI', () => {
     assert.ok(reply.body.includes('private, loopback and local addresses are refused'), 'page missing the remote endpoint policy note')
   })
 
-  it('names the size bounds, the module category and the gateway status', async () => {
+  it('names the size bounds and the module category', async () => {
     const reply = await ask({ path: '/' })
     assert.equal(reply.status, 200)
     assert.match(reply.body, /id="f-min"[^>]*aria-label="Minimum parameters \(billions\)"/)
     assert.match(reply.body, /id="f-max"[^>]*aria-label="Maximum parameters \(billions\)"/)
     assert.match(reply.body, /id="mp-category"[^>]*aria-label="Module category"/)
-    assert.match(reply.body, /id="gw-filter"[^>]*aria-label="Request status"/)
   })
 
   it('offers a reset for the model filters and a clear view for the terminal', async () => {
@@ -993,10 +992,10 @@ describe('panel model farm feature UI', () => {
     // One runtime keeps the plain "Install in <label>" button; the picker only
     // appears when there is a choice to make.
     assert.match(reply.body, /targets\.length > 1 \? '' : ' in '/)
-    // The AstrLink note names the runtime that actually received the model,
+    // The setup note names the runtime that actually received the model,
     // so it must not claim the address is always Ollama's.
     assert.doesNotMatch(reply.body, /default local Ollama address/)
-    assert.ok(reply.body.includes("'’s local address ('"), 'AstrLink note names the runtime address')
+    assert.ok(reply.body.includes("'’s local address ('"), 'setup note names the runtime address')
   })
 
   it('names the runtime and the model in repeated controls', async () => {
@@ -1017,7 +1016,7 @@ describe('panel model farm feature UI', () => {
       'aria-label="Retry install of ',
       'aria-label="Remove ',
       'aria-label="Save note for ',
-      'aria-label="Copy AstrLink setup for '
+      'aria-label="Copy JMB setup for '
     ]) {
       assert.ok(reply.body.includes(hook), `page missing ${hook}`)
     }
@@ -1030,16 +1029,22 @@ describe('panel model farm feature UI', () => {
     const reply = await ask({ path: '/' })
     assert.equal(reply.status, 200)
     for (const hook of [
-      "var SECTIONS = ['overview', 'models', 'terminal', 'marketplace', 'gateway', 'settings']",
+      "var SECTIONS = ['overview', 'models', 'terminal', 'marketplace', 'settings']",
       'function sectionFromHash(hash)',
       'function setSectionHash(name)',
-      'function resolveSection(hash)',
       "history.replaceState(null, '', '#' + name)",
       "addEventListener('hashchange'",
       'setSectionHash(b.dataset.nav)'
     ]) {
       assert.ok(reply.body.includes(hook), `page missing ${hook}`)
     }
+    // The rail numbers every section in turn, so the badges run 01 to 05 with
+    // no gap and no number that names a section the panel does not have.
+    assert.deepEqual(
+      [...reply.body.matchAll(/data-nav="([a-z]+)"[^>]*>(?:<i[^>]*>[^<]*<\/i>)?<span>[^<]*<\/span><small aria-hidden="true">(\d+)<\/small>/g)]
+        .map(([, nav, badge]) => `${nav}:${badge}`),
+      ['overview:01', 'models:02', 'terminal:03', 'marketplace:04', 'settings:05']
+    )
   })
 })
 

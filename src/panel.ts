@@ -446,29 +446,6 @@ ${WIDGET_HOST_CSS}
   @keyframes mp-pulse { 50% { opacity: .4; } }
   @media (max-width: 1100px) { .mp-layout { grid-template-columns: 1fr; } }
 
-  /* gateway */
-  .gw-alerts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-  .gw-alert { display: flex; gap: 10px; align-items: flex-start; padding: 11px 14px; border: 1px solid var(--border); border-left-width: 3px; border-radius: 5px; background: var(--panel); font-size: .6875rem; color: #a6b4aa; }
-  .gw-alert.error { border-left-color: var(--red); }
-  .gw-alert.warn { border-left-color: var(--yellow); }
-  .gw-alert.info { border-left-color: var(--dim); }
-  .gw-alert i { flex: 0 0 auto; font-style: normal; }
-  .gw-alert.error i { color: var(--red); }
-  .gw-alert.warn i { color: var(--yellow); }
-  .gw-alert.info i { color: var(--muted); }
-  .gw-table { width: 100%; border-collapse: collapse; font-size: .6875rem; }
-  .gw-table th { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); color: var(--dim); font-weight: 400; font-size: .5625rem; letter-spacing: .06em; }
-  .gw-table td { padding: 10px 14px; border-bottom: 1px solid #132219; color: #c3cec5; vertical-align: top; }
-  .gw-table tr:last-child td { border-bottom: 0; }
-  .gw-table td small { display: block; color: var(--dim); font-size: .5625rem; }
-  .gw-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .gw-state { display: inline-block; padding: 3px 9px; border: 1px solid var(--border); border-radius: 3px; font-size: .5625rem; color: var(--muted); }
-  .gw-state.ok { color: var(--green); border-color: #2a4935; }
-  .gw-state.bad { color: var(--red); border-color: #4a2a2c; }
-  .gw-state.off { color: var(--dim); }
-  .gw-empty { padding: 36px 16px; text-align: center; color: var(--dim); font-size: .6875rem; line-height: 1.8; }
-  .gw-log { margin-top: 14px; }
-
   /* terminal */
   /* The terminal box has a definite height so the output scrolls inside its
      own region and the prompt stays pinned below it. */
@@ -539,12 +516,11 @@ ${WIDGET_HOST_CSS}
   :root[data-theme] :is(.card pre,.term-out,.ov-connect-config,.rt-log pre,textarea,.term-line input) { font-family:var(--family-mono) }
   :root[data-theme] .term { background:var(--bg-2);border-color:var(--border) }
   :root[data-theme] .term-out { color:var(--muted) }
-  :root[data-theme] :is(.tool b,.act .nm,.wlist b,.meter-label b,.mrow .nm b,.mp-item .mp-meta b,.gw-table td,.scorecard td) { color:var(--text) }
+  :root[data-theme] :is(.tool b,.act .nm,.wlist b,.meter-label b,.mrow .nm b,.mp-item .mp-meta b,.scorecard td) { color:var(--text) }
   :root[data-theme] :is(.tool,.act,.wtable td,.wlist li,.mrow,.mp-item,.scorecard td) { border-top-color:var(--border-soft);border-bottom-color:var(--border-soft) }
   :root[data-theme] :is(.mrow:hover,.mp-item:hover) { background:var(--elevated) }
   :root[data-theme] :is(.meter,.mp-skel i,.mp-skel div b,.mp-skel div s) { background:var(--elevated) }
   :root[data-theme] :is(.mp-icon,.param) { background:var(--panel2);color:var(--muted) }
-  :root[data-theme] .gw-alert { color:var(--muted) }
   :root[data-theme] ::-webkit-scrollbar-thumb { background:var(--accent);border:3px solid transparent;background-clip:padding-box;border-radius:8px }
   .suite-theme { display:grid;gap:2px;min-width:140px;color:var(--muted);font:700 .6rem/1.2 "Segoe UI",sans-serif;letter-spacing:.05em }
   .suite-theme select { width:100%;min-height:34px;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius);background-color:var(--elevated);color:var(--text);font-size:.75rem;letter-spacing:normal }
@@ -567,8 +543,7 @@ ${WIDGET_HOST_CSS}
       <button class="navbtn" data-nav="models"><i aria-hidden="true">⌁</i><span>Model Farm</span><small aria-hidden="true">02</small></button>
       <button class="navbtn" data-nav="terminal"><i aria-hidden="true">❯</i><span>Terminal</span><small aria-hidden="true">03</small></button>
       <button class="navbtn" data-nav="marketplace"><i aria-hidden="true">▦</i><span>Marketplace</span><small aria-hidden="true">04</small></button>
-      <button class="navbtn hidden" data-nav="gateway"><i aria-hidden="true">⇄</i><span>Gateway</span><small aria-hidden="true">05</small></button>
-      <button class="navbtn" data-nav="settings"><i aria-hidden="true">⚙</i><span>Settings</span><small aria-hidden="true">06</small></button>
+      <button class="navbtn" data-nav="settings"><i aria-hidden="true">⚙</i><span>Settings</span><small aria-hidden="true">05</small></button>
     </nav>
   </aside>
 
@@ -711,26 +686,6 @@ ${WIDGET_HOST_CSS}
       </div>
     </section>
 
-    <section id="sec-gateway" class="hidden">
-      <h1>AstrLink gateway</h1>
-      <p class="sub">Read-only view of the local API gateway: providers, routing, capture posture and recent traffic. Metadata only — no prompt bodies, no setting changes. <a href="https://docs.astrsk.ai/en/How-to-connect-providers" target="_blank" rel="noopener">AstrLink setup guide ↗</a></p>
-      <div class="mf-bar">
-        <button class="btn primary" onclick="gwLoad(true)">Refresh</button>
-        <label>status <select id="gw-filter" aria-label="Request status" onchange="gwLoadRequests()">
-          <option value="">all</option><option value="succeeded">succeeded</option><option value="failed">failed</option>
-          <option value="blocked">blocked</option><option value="cancelled">cancelled</option>
-        </select></label>
-        <div class="mf-status" id="gw-line">reading the gateway…</div>
-      </div>
-      <div class="machine" id="gw-chips"></div>
-      <div class="gw-alerts" id="gw-alerts"></div>
-      <div class="card-grid">
-        <div class="card"><h2>Providers</h2><div id="gw-providers"></div></div>
-        <div class="card"><h2>Posture</h2><div id="gw-posture"></div></div>
-      </div>
-      <div class="card gw-log"><h2>Recent requests</h2><div id="gw-requests"></div></div>
-    </section>
-
     <section id="sec-settings" class="hidden">
       <h1>Settings</h1>
       <p class="sub">Local preferences. They are stored in your Toolbox settings file, never uploaded.</p>
@@ -777,22 +732,19 @@ var mf = { scenario: 'now', search: '', taskFilter: '', min: null, max: null, su
 var lastResult = null
 
 function show(name) {
-  // The gateway section only exists while its module is installed.
-  if (name === 'gateway' && document.querySelector('[data-nav="gateway"]').classList.contains('hidden')) name = 'overview'
   document.querySelectorAll('.navbtn').forEach(function (b) {
     const active = b.dataset.nav === name
     b.classList.toggle('active', active)
     if (active) b.setAttribute('aria-current', 'page')
     else b.removeAttribute('aria-current')
   })
-  ;['overview', 'models', 'terminal', 'marketplace', 'gateway', 'settings'].forEach(function (s) {
+  ;['overview', 'models', 'terminal', 'marketplace', 'settings'].forEach(function (s) {
     document.getElementById('sec-' + s).classList.toggle('hidden', s !== name)
   })
   if (name === 'models') { if (!lastResult) mfFirstLoad(); else mfLoadRecent(); mfSyncProgress() }
   if (name === 'models' && !rt.data) rtDetect()
   if (name === 'terminal') { termAutoStart(); termReveal() }
   if (name === 'marketplace' && !mp.data) mpLoad()
-  if (name === 'gateway' && !gw.data) gwLoad()
   if (name === 'settings') setLoad()
   if (name === 'overview') ovTimer()
 }
@@ -804,7 +756,7 @@ function focusSection(name) {
   heading.setAttribute('tabindex', '-1')
   heading.focus({ preventScroll: true })
 }
-var SECTIONS = ['overview', 'models', 'terminal', 'marketplace', 'gateway', 'settings']
+var SECTIONS = ['overview', 'models', 'terminal', 'marketplace', 'settings']
 /* Every section has an address: #models opens the Model Farm directly, and
    the address bar follows the rail, so a reload lands where you were. */
 function sectionFromHash(hash) {
@@ -814,26 +766,6 @@ function sectionFromHash(hash) {
 function setSectionHash(name) {
   if (typeof history === 'undefined' || !history.replaceState) return
   try { history.replaceState(null, '', '#' + name) } catch (cause) { /* no history API */ }
-}
-/* The gateway only exists once its widget is installed; an address for it
-   falls back to the Overview instead of landing on a section that is not there. */
-function resolveSection(hash) {
-  var name = sectionFromHash(hash)
-  var nav = document.querySelector('[data-nav="gateway"]')
-  if (name === 'gateway' && nav && nav.classList.contains('hidden')) return 'overview'
-  return name
-}
-/* The rail numbers are decoration, but a gap where the gateway would sit
-   reads as a missing section. Number only the sections on screen. */
-function renumberNav() {
-  var buttons = document.querySelectorAll('.navbtn')
-  var n = 0
-  for (var i = 0; i < buttons.length; i++) {
-    if (buttons[i].classList.contains('hidden')) continue
-    n += 1
-    var badge = buttons[i].querySelector('small')
-    if (badge) badge.textContent = (n < 10 ? '0' : '') + n
-  }
 }
 document.querySelectorAll('.navbtn').forEach(function (b) {
   b.onclick = function () {
@@ -845,7 +777,7 @@ document.querySelectorAll('.navbtn').forEach(function (b) {
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('hashchange', function () {
     if (typeof location === 'undefined') return
-    var next = resolveSection(location.hash)
+    var next = sectionFromHash(location.hash)
     show(next)
     if (location.hash && '#' + next !== location.hash) setSectionHash(next)
   })
@@ -1180,12 +1112,8 @@ async function bootOverview() {
   document.querySelectorAll('[data-widget]').forEach(function (card) {
     card.classList.toggle('hidden', installed.indexOf(card.dataset.widget) === -1)
   })
-  var gwInstalled = installed.indexOf('astrlink-gateway') !== -1
-  document.querySelector('[data-nav="gateway"]').classList.toggle('hidden', !gwInstalled)
-  if (!gwInstalled && !document.getElementById('sec-gateway').classList.contains('hidden')) show('overview')
-  renumberNav()
   var requested = typeof location !== 'undefined' ? location.hash : ''
-  var start = resolveSection(requested)
+  var start = sectionFromHash(requested)
   if (start !== 'overview' || (requested && requested !== '#' + start)) setSectionHash(start)
   if (start !== 'overview') show(start)
   loadBundle().catch(function () {})
@@ -1197,7 +1125,6 @@ function ovTimer() {
   if (document.getElementById('sec-overview').classList.contains('hidden')) return
   ov.timer = setTimeout(function () { loadActivity().catch(function () {}) }, 4000)
 }
-renumberNav()
 bootOverview().catch(function (cause) {
   var box = document.getElementById('ov-tools')
   if (box) box.innerHTML = '<div class="tool-empty">The tool catalog could not be read: ' + esc(cause && cause.message ? cause.message : cause) + '</div>'
@@ -1555,33 +1482,32 @@ function renderScorecard(grade) {
     '<th>THIS PC</th><th>MODEL WANTS</th><th>HEADROOM</th></tr></thead><tbody>' + rows + '</tbody></table>' +
     '<p>' + esc(grade.bottleneck.advice) + '</p>'
 }
-function mfAstrlinkText(setup) {
+function mfJmbText(setup) {
   return 'Provider: OpenAI-compatible\\nBase URL: ' + setup.baseUrl +
     '\\nModel: ' + setup.model + '\\nCapability: ' + setup.capability
 }
-function renderAstrlinkSetup(id, inst) {
-  if (!inst || inst.state !== 'ok' || !inst.astrlink) return ''
+function renderJmbSetup(id, inst) {
+  if (!inst || inst.state !== 'ok' || !inst.jmb) return ''
   var copying = inst.copyState === 'copying'
   var feedback = inst.copyState === 'copied' ? 'Copied' :
     inst.copyState === 'error' ? 'Copy unavailable — select and copy the settings above.' : ''
   var label = inst.runtime && inst.runtime.label ? inst.runtime.label : 'the runtime'
-  return '<div class="msetup"><strong>Use in AstrLink</strong>' +
-    '<p>Add an OpenAI-compatible service in AstrLink using these settings. ' +
-    'See the <a href="https://docs.astrsk.ai/en/How-to-connect-providers" target="_blank" rel="noopener">AstrLink provider setup guide ↗</a>. ' +
-    'This uses ' + esc(label) + '’s local address (' + esc(inst.astrlink.baseUrl) + '); adjust it if the server runs elsewhere.</p>' +
-    '<pre tabindex="0" aria-label="AstrLink service settings">' + esc(mfAstrlinkText(inst.astrlink)) + '</pre>' +
+  return '<div class="msetup"><strong>Use in JMB</strong>' +
+    '<p>Add an OpenAI-compatible service in JMB using these settings. ' +
+    'This uses ' + esc(label) + '’s local address (' + esc(inst.jmb.baseUrl) + '); adjust it if the server runs elsewhere.</p>' +
+    '<pre tabindex="0" aria-label="JMB service settings">' + esc(mfJmbText(inst.jmb)) + '</pre>' +
     '<div class="msetup-actions"><button class="btn" data-copy-setup="' + esc(id) +
-    '" aria-label="Copy AstrLink setup for ' + esc(id) + '" onclick="mfCopyAstrlink(this.dataset.copySetup)"' + (copying ? ' disabled' : '') + '>Copy setup</button>' +
+    '" aria-label="Copy JMB setup for ' + esc(id) + '" onclick="mfCopyJmb(this.dataset.copySetup)"' + (copying ? ' disabled' : '') + '>Copy setup</button>' +
     '<span role="status" aria-live="polite">' + esc(copying ? 'Copying…' : feedback) + '</span></div>' +
     '<p class="msetup-note">Manual setup only. No credentials included; no gateway settings changed.</p></div>'
 }
-async function mfCopyAstrlink(id) {
+async function mfCopyJmb(id) {
   var inst = mf.install[id]
-  if (!inst || inst.state !== 'ok' || !inst.astrlink || inst.copyState === 'copying') return
+  if (!inst || inst.state !== 'ok' || !inst.jmb || inst.copyState === 'copying') return
   inst.copyState = 'copying'
   if (lastResult) renderGroups(lastResult)
   try {
-    await navigator.clipboard.writeText(mfAstrlinkText(inst.astrlink))
+    await navigator.clipboard.writeText(mfJmbText(inst.jmb))
     inst.copyState = 'copied'
   } catch {
     inst.copyState = 'error'
@@ -1848,7 +1774,7 @@ function renderGroups(result) {
         row += '<div class="mdetail"><p>' + esc(m.reason) + '</p>' +
           renderScorecard(m.grade) +
           (hints ? '<ul>' + hints + '</ul>' : '') +
-          installBlock + renderAstrlinkSetup(m.id, inst) + noteBlock +
+          installBlock + renderJmbSetup(m.id, inst) + noteBlock +
           '<a href="' + esc(m.hfUrl) + '" target="_blank" rel="noopener">huggingface.co ↗</a>' +
           '<div>' + esc(m.id) + ' · ' + m.downloads.toLocaleString() + ' downloads' + (m.license ? ' · ' + esc(m.license) : '') + '</div></div>'
       }
@@ -1917,7 +1843,7 @@ async function mfInstall(id, quant) {
       state: ok ? 'ok' : 'err',
       message: mfInstallMessage(body, ok, steps),
       runtime: ok ? body.runtime : null,
-      astrlink: ok ? body.astrlink : null
+      jmb: ok ? body.jmb : null
     }
   } catch (cause) {
     mf.install[id] = { state: 'err', message: String(cause && cause.message ? cause.message : cause) }
@@ -2287,157 +2213,6 @@ async function mpUninstall(id) {
   var remoteNote = module && module.type === 'remote-server' ? ' Its remote tools will disconnect.' : ''
   if (!confirm('Uninstall "' + label + '"?' + remoteNote + ' Widget settings are kept.')) return
   await mpMutate('uninstall', id, 'Uninstalled. Settings were kept.')
-}
-
-/* ---- astrlink gateway ---- */
-var gw = { data: null, log: null }
-
-function gwMs(value) {
-  if (value === null || value === undefined) return '—'
-  return value >= 1000 ? (value / 1000).toFixed(1) + 's' : value + 'ms'
-}
-function gwPlural(count, word, plural) { return count + ' ' + (count === 1 ? word : (plural || word + 's')) }
-function gwState(text, kind) { return '<span class="gw-state ' + kind + '">' + esc(text) + '</span>' }
-function gwEmpty(message) { return '<div class="gw-empty">' + esc(message) + '</div>' }
-function gwDownMessage(status) {
-  if (status.availability === 'not-installed') {
-    return 'AstrLink CLI not found. Open the AstrLink desktop, go to Settings → Agent tools and install the tools for this host.'
-  }
-  if (status.availability === 'not-running') {
-    return 'The AstrLink desktop gateway is not running. Start it and wait until it shows Ready.'
-  }
-  if (status.availability === 'blocked') {
-    return 'The host sandbox blocked the AstrLink local socket. Reinstall the agent tools for this host, or approve running outside the sandbox.'
-  }
-  return status.error || 'The gateway could not be read.'
-}
-async function gwLoad(force) {
-  document.getElementById('gw-line').textContent = 'reading the gateway…'
-  var res = force
-    ? await fetch('/api/gateway/refresh', { method: 'POST' })
-    : await fetch('/api/gateway/status')
-  gw.data = await res.json()
-  gwRender()
-  await gwLoadRequests()
-}
-async function gwLoadRequests() {
-  if (!gw.data || gw.data.availability !== 'ready') return
-  var filter = document.getElementById('gw-filter').value
-  var res = await fetch('/api/gateway/requests?limit=25' + (filter ? '&status=' + encodeURIComponent(filter) : ''))
-  gw.log = await res.json()
-  gwRenderRequests()
-  gwRenderChips()
-}
-function gwRender() {
-  var status = gw.data
-  var line = document.getElementById('gw-line')
-  if (status.availability !== 'ready') {
-    line.innerHTML = '<span class="err">' + esc(status.availability) + '</span>'
-    document.getElementById('gw-chips').innerHTML = ''
-    document.getElementById('gw-alerts').innerHTML = gwEmpty(gwDownMessage(status))
-    document.getElementById('gw-providers').innerHTML = gwEmpty('No provider data.')
-    document.getElementById('gw-posture').innerHTML = gwEmpty('No posture data.')
-    document.getElementById('gw-requests').innerHTML = gwEmpty('No request records.')
-    return
-  }
-  line.textContent = gwPlural(status.services.length, 'provider') + ' · read ' + new Date(status.checkedAt).toLocaleTimeString() +
-    (status.warnings.length ? ' · ' + gwPlural(status.warnings.length, 'section') + ' unavailable' : '')
-  document.getElementById('gw-alerts').innerHTML = status.alerts.map(function (a) {
-    var icon = a.level === 'error' ? '✖' : a.level === 'warn' ? '▲' : 'ℹ'
-    return '<div class="gw-alert ' + a.level + '"><i>' + icon + '</i><span>' + esc(a.message) + '</span></div>'
-  }).join('')
-  gwRenderChips()
-  gwRenderProviders()
-  gwRenderPosture()
-}
-function gwRenderChips() {
-  var status = gw.data
-  if (!status || status.availability !== 'ready') return
-  var enabled = status.services.filter(function (s) { return s.enabled }).length
-  var subs = status.services.filter(function (s) { return s.subscription })
-  var connected = subs.filter(function (s) { return s.subscription.status === 'connected' }).length
-  var errors = status.alerts.filter(function (a) { return a.level === 'error' }).length
-  var warns = status.alerts.filter(function (a) { return a.level === 'warn' }).length
-  var html = '<div class="chip"><span>PROVIDERS</span><b>' + enabled + ' / ' + status.services.length + ' enabled</b></div>'
-  html += '<div class="chip"><span>SUBSCRIPTIONS</span><b>' + connected + ' / ' + subs.length + ' connected</b></div>'
-  html += '<div class="chip"><span>ALERTS</span><b>' + gwPlural(errors, 'error') + ' · ' + gwPlural(warns, 'warning') + '</b></div>'
-  if (gw.log && gw.log.availability === 'ready') {
-    html += '<div class="chip"><span>RECENT REQUESTS</span><b>' + gw.log.summary.count + ' · ' + gw.log.summary.failed + ' failed</b></div>'
-    html += '<div class="chip"><span>TOKENS</span><b>' + gw.log.summary.totalTokens.toLocaleString() + '</b></div>'
-    html += '<div class="chip"><span>AVG LATENCY</span><b>' + gwMs(gw.log.summary.avgLatencyMs) + '</b></div>'
-  }
-  document.getElementById('gw-chips').innerHTML = html
-}
-function gwRenderProviders() {
-  var rows = gw.data.services.map(function (s) {
-    var state = !s.enabled ? gwState('disabled', 'off')
-      : s.subscription ? gwState(s.subscription.status, s.subscription.status === 'connected' ? 'ok' : 'bad')
-      : gwState('enabled', 'ok')
-    var expiry = s.subscription && s.subscription.tokenExpiresAt
-      ? '<small>token ' + esc(new Date(s.subscription.tokenExpiresAt).toLocaleString()) + '</small>'
-      : ''
-    var protocols = s.capabilities.map(function (c) { return c.protocol }).join(', ')
-    return '<tr><td>' + esc(s.name) + '<small>' + esc(s.kind) + '</small></td>' +
-      '<td>' + state + expiry + '</td>' +
-      '<td class="num">' + (s.models.length || 'dynamic') + '</td>' +
-      '<td>' + esc(protocols || '—') + '</td></tr>'
-  }).join('')
-  document.getElementById('gw-providers').innerHTML = rows
-    ? '<table class="gw-table"><thead><tr><th>PROVIDER</th><th>STATE</th><th class="num">MODELS</th><th>PROTOCOLS</th></tr></thead><tbody>' + rows + '</tbody></table>'
-    : gwEmpty('No providers configured.')
-}
-function gwRenderPosture() {
-  var status = gw.data
-  var rows = []
-  function row(label, value) { rows.push('<tr><td>' + esc(label) + '</td><td>' + value + '</td></tr>') }
-  if (status.routing) {
-    var r = status.routing
-    row('Strategy', esc(r.strategy) + ' · ' + gwPlural(r.maxAttempts, 'attempt') + ' · ' + gwPlural(r.maxRetries, 'retry', 'retries'))
-    row('Identity enforced', r.identityEnforcement.length ? esc(r.identityEnforcement.join(', ')) : '—')
-    row('Risk protection', r.subscriptionRiskProtection ? 'on' : 'off')
-    row('Session isolation', r.sessionIsolation ? 'on' : 'off')
-    row('Channel stickiness', r.channelStickinessSeconds === null ? 'off' : r.channelStickinessSeconds + 's')
-    row('Reasoning', esc(r.reasoningMode + ' · ' + r.reasoningLevel))
-    if (r.redirects.length) {
-      row('Redirects', r.redirects.map(function (x) { return esc(x.from + ' → ' + x.to) }).join('<br />'))
-    }
-  }
-  if (status.audit) {
-    var a = status.audit
-    row('Body capture', (a.requestBodyEnabled || a.responseContentEnabled) ? 'on' : 'off')
-    row('Retention', a.metadataRetentionDays + 'd metadata · ' + a.contentRetentionDays + 'd content')
-    row('Agent raw access', a.agentRawAccessEnabled ? 'your approval required' : 'off')
-  }
-  status.privacy.forEach(function (p) {
-    row('Privacy', (p.enabled ? 'enabled' : 'disabled') + ' · request ' + esc(p.requestAction) +
-      '<small>' + esc(p.enabledKinds.join(', ') || 'no kinds') + ' · ' + gwPlural(p.customRuleCount, 'custom rule') + ' · ' +
-      gwPlural(p.allowlistCount, 'allowlist entry', 'allowlist entries') + '</small>')
-  })
-  document.getElementById('gw-posture').innerHTML = rows.length
-    ? '<table class="gw-table"><tbody>' + rows.join('') + '</tbody></table>'
-    : gwEmpty('No posture data.')
-}
-function gwRenderRequests() {
-  var box = document.getElementById('gw-requests')
-  if (!gw.log) { box.innerHTML = gwEmpty('No request records.'); return }
-  if (gw.log.availability !== 'ready') { box.innerHTML = gwEmpty(gwDownMessage(gw.log)); return }
-  var names = {}
-  gw.data.services.forEach(function (s) { names[s.id] = s.name })
-  var rows = gw.log.requests.map(function (r) {
-    var kind = r.status === 'succeeded' ? 'ok' : (r.status === 'failed' || r.status === 'blocked') ? 'bad' : 'off'
-    var model = esc(r.requestedModel) +
-      (r.upstreamModel && r.upstreamModel !== r.requestedModel ? '<small>→ ' + esc(r.upstreamModel) + '</small>' : '')
-    return '<tr><td>' + esc(new Date(r.startedAt).toLocaleString()) +
-      '<small>' + esc(r.clientType) + ' · ' + esc(r.inputProtocol) + '</small></td>' +
-      '<td>' + model + '</td>' +
-      '<td>' + esc(names[r.serviceId] || r.serviceId || '—') + '</td>' +
-      '<td>' + gwState(r.status, kind) + (r.errorMessage ? '<small>' + esc(r.errorMessage) + '</small>' : '') + '</td>' +
-      '<td class="num">' + gwMs(r.latencyMs) + '<small>first ' + gwMs(r.firstTokenMs) + '</small></td>' +
-      '<td class="num">' + (r.usage ? r.usage.totalTokens.toLocaleString() : '—') + '</td></tr>'
-  }).join('')
-  box.innerHTML = rows
-    ? '<table class="gw-table"><thead><tr><th>WHEN</th><th>MODEL</th><th>PROVIDER</th><th>STATUS</th><th class="num">LATENCY</th><th class="num">TOKENS</th></tr></thead><tbody>' + rows + '</tbody></table>'
-    : gwEmpty('No requests match this filter.')
 }
 
 /* ---- terminal ---- */
@@ -3032,25 +2807,6 @@ export function startPanel(services: Services, options: PanelOptions = {}): Prom
         if (req.method === 'POST' && url.pathname === '/api/marketplace/uninstall') {
           const raw = await readJson<{ id?: unknown }>(req)
           send(res, 200, JSON.stringify(await services.marketplaceUninstall(raw.id)))
-          return
-        }
-
-        // --- astrlink gateway ----------------------------------------------
-        if (req.method === 'GET' && url.pathname === '/api/gateway/status') {
-          send(res, 200, JSON.stringify(await services.gatewayStatus()))
-          return
-        }
-        if (req.method === 'POST' && url.pathname === '/api/gateway/refresh') {
-          send(res, 200, JSON.stringify(await services.gatewayStatus(true)))
-          return
-        }
-        if (req.method === 'GET' && url.pathname === '/api/gateway/requests') {
-          const limit = Number(url.searchParams.get('limit'))
-          send(res, 200, JSON.stringify(await services.gatewayRequests({
-            ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-            status: url.searchParams.get('status') ?? undefined,
-            serviceId: url.searchParams.get('serviceId') ?? undefined
-          })))
           return
         }
 

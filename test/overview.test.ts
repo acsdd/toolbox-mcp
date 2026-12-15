@@ -19,25 +19,6 @@ interface Element {
   appendChild(child: { innerHTML: string }): void
 }
 
-interface NavItem {
-  label: string
-  hidden: boolean
-  badge: { textContent: string }
-  classList: { contains(): boolean }
-  querySelector(selector: string): { textContent: string } | null
-}
-
-function navItem(label: string, hidden = false): NavItem {
-  const badge = { textContent: '' }
-  return {
-    label,
-    hidden,
-    badge,
-    classList: { contains: () => hidden },
-    querySelector: (selector: string) => (selector === 'small' ? badge : null)
-  }
-}
-
 before(async () => {
   services = createServices({ fetchImpl: async () => new Response('[]', { status: 200 }) })
   await services.init()
@@ -71,7 +52,6 @@ const SCRIPT = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1]
  */
 function mount(
   responses: Record<string, unknown> = {},
-  nav: NavItem[] = [],
   options: { confirm?: (message: string) => boolean } = {}
 ) {
   const script = /<script>([\s\S]*?)<\/script>/.exec(page)?.[1]
@@ -103,13 +83,13 @@ function mount(
   const confirmations: string[] = []
   const history = { urls: [] as string[], replaceState(_state: unknown, _title: unknown, url: string) { this.urls.push(url) } }
   const client = runInNewContext(
-    script + '\n;({ ov, filter: ovFilterTools, pick: ovPickGroup, clear: ovClearFilter, render: renderTools, section: sectionFromHash, setHash: setSectionHash, termClear: termClear, reset: mfResetFilters, rt: rt, mfState: mf, targets: rtInstallTargets, target: rtInstallTarget, pickTarget: mfPickTarget, astrlink: renderAstrlinkSetup, installMessage: mfInstallMessage, recentHtml: mfRecentHtml, downloadRow: mfDownloadRow, machine: renderMachine, rtRender: rtRender, connect: renderConnect, renumber: renumberNav, gmail: renderGmail, remove: mfRemove, mpInstall: mpInstall, mpUninstall: mpUninstall, marketplace: mp })',
+    script + '\n;({ ov, filter: ovFilterTools, pick: ovPickGroup, clear: ovClearFilter, render: renderTools, section: sectionFromHash, setHash: setSectionHash, termClear: termClear, reset: mfResetFilters, rt: rt, mfState: mf, targets: rtInstallTargets, target: rtInstallTarget, pickTarget: mfPickTarget, jmb: renderJmbSetup, installMessage: mfInstallMessage, recentHtml: mfRecentHtml, downloadRow: mfDownloadRow, machine: renderMachine, rtRender: rtRender, connect: renderConnect, gmail: renderGmail, remove: mfRemove, mpInstall: mpInstall, mpUninstall: mpUninstall, marketplace: mp })',
     {
       document: {
         getElementById: get,
         createElement: element,
         querySelector: get,
-        querySelectorAll: (selector: string) => (selector === '.navbtn' ? nav : [])
+        querySelectorAll: () => []
       },
       navigator: { clipboard: { writeText: async () => {} } },
       fetch: fetchStub,
@@ -137,14 +117,13 @@ function mount(
     targets: () => Array<{ id: string; label: string }>
     target: () => string
     pickTarget: (select: { value: string }) => void
-    astrlink: (id: string, inst: Record<string, unknown>) => string
+    jmb: (id: string, inst: Record<string, unknown>) => string
     installMessage: (body: Record<string, unknown>, ok: boolean, steps: string[]) => string
     recentHtml: (history: Array<Record<string, unknown>>) => string
     downloadRow: (download: Record<string, unknown>) => string
     machine: (machine: Record<string, unknown>, grade: Record<string, unknown> | null) => void
     rtRender: () => void
     connect: (server: Record<string, unknown> | null, attached: boolean) => void
-    renumber: () => void
     gmail: (state: Record<string, unknown>) => void
     remove: (id: string, name: string, runtime: string) => Promise<void>
     mpInstall: (id: string) => Promise<void>
@@ -461,13 +440,13 @@ describe('model farm install result', () => {
     capability: 'openai.chat'
   }
 
-  it('names the runtime and its address in the AstrLink setup', () => {
+  it('names the runtime and its address in the JMB setup', () => {
     const { client } = mount()
-    const html = client.astrlink('acme/model', {
+    const html = client.jmb('acme/model', {
       state: 'ok',
       message: '',
       runtime: { id: 'llamacpp', label: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080' },
-      astrlink: setup
+      jmb: setup
     })
     assert.match(html, /llama\.cpp/)
     assert.match(html, /127\.0\.0\.1:8080\/v1/)
@@ -598,7 +577,7 @@ describe('connect an MCP client', () => {
 
 describe('destructive panel actions', () => {
   it('cancels Ollama model removal without sending a request', async () => {
-    const { client, requests, confirmations } = mount({}, [], { confirm: () => false })
+    const { client, requests, confirmations } = mount({}, { confirm: () => false })
     await client.remove('acme/model', 'acme/model:latest', 'ollama')
     assert.equal(confirmations.length, 1)
     assert.match(confirmations[0] ?? '', /acme\/model:latest/)
@@ -622,7 +601,7 @@ describe('destructive panel actions', () => {
       author: 'Sazabi', categories: ['security'], tags: ['cve'], installed: true, builtIn: false,
       endpoint: 'https://mcp.cve.now/mcp', homepage: 'https://example.com'
     }
-    const mounted = mount({ 'marketplace/list?q=&category=': { modules: [module], categories: ['security'], error: null } }, [], { confirm })
+    const mounted = mount({ 'marketplace/list?q=&category=': { modules: [module], categories: ['security'], error: null } }, { confirm })
     mounted.client.marketplace.data = { modules: [module] }
     mounted.client.marketplace.selected = 'cve-now'
     return mounted
@@ -686,23 +665,5 @@ describe('Marketplace mutation recovery', () => {
     assert.match(client.marketplace.note ?? '', /uninstall failed.*502.*try again/i)
     assert.doesNotMatch(client.marketplace.note ?? '', /Uninstalled/)
     assert.equal(requests.some((request) => request.url.startsWith('/api/marketplace/list')), false)
-  })
-})
-
-describe('section numbering', () => {
-  const labels = ['overview', 'models', 'terminal', 'marketplace', 'gateway', 'settings']
-
-  it('numbers only the sections that are on screen', () => {
-    const nav = labels.map((label) => navItem(label, label === 'gateway'))
-    const { client } = mount({}, nav)
-    client.renumber()
-    assert.deepEqual(nav.map((item) => item.badge.textContent), ['01', '02', '03', '04', '', '05'])
-  })
-
-  it('numbers every section while the gateway is installed', () => {
-    const nav = labels.map((label) => navItem(label))
-    const { client } = mount({}, nav)
-    client.renumber()
-    assert.deepEqual(nav.map((item) => item.badge.textContent), ['01', '02', '03', '04', '05', '06'])
   })
 })
